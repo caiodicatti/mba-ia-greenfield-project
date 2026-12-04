@@ -1,0 +1,78 @@
+# phase-03-videos — Progress
+
+**Status:** in_progress
+**SIs:** 1/14 completed
+
+_Execution mode: continuous (user requested no per-SI pauses). Tests run directly in the `nestjs-api` container (`--runInBand`)._
+
+### SI-03.1 — Infraestrutura Docker: MinIO, RabbitMQ e FFmpeg
+- **Status:** completed
+- **Tests:** no tests (Infra) — verified: minio/rabbitmq healthy, minio-init exited 0, bucket private, management UI 200, ffmpeg/ffprobe 5.1.9 in nestjs-api
+- **Observations:** 
+  - MinIO image is `cgr.dev/chainguard/minio` pinned by digest (official `minio/minio` images are no longer publicly pullable) — per TD-05.
+  - Host port 5432 is held by another local project; a git-excluded `compose.override.yaml` remaps `db` to 15432 on this machine only (not part of the deliverable).
+
+### SI-03.2 — Dependências e Namespaces de Configuração
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.3 — StorageModule: Cliente S3, Multipart e URLs Pré-assinadas
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.4 — MessagingModule: Topologia RabbitMQ (fila, retry e DLQ)
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.5 — Entidade Video e Migration CreateVideos
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.6 — Consulta do Canal do Usuário em ChannelsService
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.7 — Autenticação Opcional em Rotas Públicas
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.8 — VideosService: Pré-cadastro, URLs de Parte e Conclusão do Upload
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.9 — Endpoints de Upload (VideosController)
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.10 — Leitura Pública, Streaming, Download e Thumbnail
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.11 — MediaProbeService: ffprobe e Thumbnail com Timeout
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.12 — Worker de Vídeo: Consumer, Retry/DLQ e Container
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.13 — Fluxo Completo Upload → Processamento → Streaming
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.14 — Contrato OpenAPI e Documentação de IA
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none

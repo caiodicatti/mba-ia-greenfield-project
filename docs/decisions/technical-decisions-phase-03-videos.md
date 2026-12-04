@@ -1,7 +1,7 @@
 ---
 scope_type: phase
 related_phases: [3]
-status: pending
+status: decided
 date: 2026-12-04
 scope_description: "Video upload (up to 10GB) and background processing: object storage usage, message queue technology and topology, upload protocol, worker runtime and FFmpeg pipeline, unique video URL, streaming/download delivery, status lifecycle and failure handling."
 ---
@@ -44,7 +44,9 @@ _Inputs considered:_ `docs/project-plan.md` (Fase 03 bullets and "Pontos de Aten
 
 **Recommendation:** Option A (RabbitMQ) — matches the C4 diagram's separate "Message Queue" container, gives durable at-least-once delivery with native DLX/DLQ for the "failed after retries" requirement, and keeps the worker protocol language-agnostic; Redis (B) would be infrastructure used only as a queue store, and pg-boss (C) would put polling load on the transactional database that already holds users/channels/videos.
 
-**Decision:** _[pending]_
+**Decision:** A (RabbitMQ)
+
+**Libraries:** RabbitMQ 4.1 broker (Docker image `rabbitmq:4.1-management`) — infrastructure, no npm library
 
 ---
 
@@ -77,7 +79,9 @@ _Inputs considered:_ `docs/project-plan.md` (Fase 03 bullets and "Pontos de Aten
 
 **Recommendation:** Option A (`@golevelup/nestjs-rabbitmq@^7.1.2`) — declarative topology with DLX arguments and `Nack` return semantics map directly onto the retry/DLQ design (TD-03), while the 7.x line is the newest compatible with the installed `@nestjs/core@11.1.16`; the microservices transport (B) fights the DLX/retry topology, and raw amqplib (C) re-implements reconnection.
 
-**Decision:** _[pending]_
+**Decision:** A (`@golevelup/nestjs-rabbitmq`)
+
+**Libraries:** `@golevelup/nestjs-rabbitmq@^7.1.2`, `amqplib@^0.10.9` (transitive), `@types/amqplib@^0.10.x` (dev)
 
 ---
 
@@ -110,7 +114,9 @@ _Inputs considered:_ `docs/project-plan.md` (Fase 03 bullets and "Pontos de Aten
 
 **Recommendation:** Option A — the delayed retry queue gives bounded, delayed retries whose attempt counter is owned by the application (immune to the 4.3 nack/delivery-count change), and the DLX/DLQ preserves exhausted or invalid jobs; the broker-only delivery-limit (B) is version-fragile and hot-loops, and fail-fast (C) turns transient errors into permanent failures. Default policy: 3 attempts, 5 s delay, both configurable.
 
-**Decision:** _[pending]_
+**Decision:** A (Delayed retry queue + DLX/DLQ)
+
+**Libraries:** —
 
 ---
 
@@ -146,7 +152,9 @@ _Inputs considered:_ `docs/project-plan.md` (Fase 03 bullets and "Pontos de Aten
 
 **Recommendation:** Option A — it is the only option that keeps the API completely out of the byte path while giving part-level resumability with native S3 semantics that carry over from MinIO to production S3; tus (B) re-introduces a byte-carrying server, a single PUT (C) cannot exceed 5 GB, and proxying (D) is the anti-pattern the phase forbids.
 
-**Decision:** _[pending]_
+**Decision:** A (S3 multipart with presigned part URLs)
+
+**Libraries:** `@aws-sdk/client-s3@^3.x`, `@aws-sdk/s3-request-presigner@^3.x`
 
 ---
 
@@ -174,7 +182,12 @@ _Inputs considered:_ `docs/project-plan.md` (Fase 03 bullets and "Pontos de Aten
 
 **Recommendation:** Option A — the AWS SDK v3 is the portable S3 contract (MinIO locally, S3 in production) with first-class presigned `UploadPart`/`GetObject`; a single private bucket with UUID-based prefixes avoids collisions and duplicated policies; the dual-endpoint setup is the only way SigV4 URLs work both for containers (service name) and for external clients. Image: Chainguard's MinIO build (`cgr.dev/chainguard/minio`, bundles `mc`), pinned by digest, since the official images are no longer pullable.
 
-**Decision:** _[pending]_
+**Decision:** A (AWS SDK v3, single private bucket, dual endpoint)
+
+**Libraries:** `@aws-sdk/client-s3@^3.x`, `@aws-sdk/s3-request-presigner@^3.x`
+
+**Revisions:**
+- 2026-12-04 — Abandoned multipart uploads are reclaimed by the storage layer, not by application code: MinIO expires stale incomplete uploads natively (`MINIO_API_STALE_UPLOADS_EXPIRY=24h`, cleanup every 6 h, set explicitly in `compose.yaml`); in production S3 the equivalent is a bucket lifecycle rule `AbortIncompleteMultipartUpload` (`DaysAfterInitiation: 1`), configured with the bucket (outside this repository). Original files of `failed` videos are retained; deleting videos belongs to Phase 04 video management. Rationale: resolves validation MD-1 (storage growth from abandoned uploads, "Pontos de Atenção").
 
 ---
 
@@ -207,7 +220,9 @@ _Inputs considered:_ `docs/project-plan.md` (Fase 03 bullets and "Pontos de Aten
 
 **Recommendation:** Option A — a separate container satisfies the isolation the diagram and the performance requirement demand, while a second entrypoint in the same codebase reuses every module and test helper without introducing monorepo tooling (B) or running FFmpeg inside the API process (C).
 
-**Decision:** _[pending]_
+**Decision:** A (Same codebase, separate entrypoint + container)
+
+**Libraries:** —
 
 ---
 
@@ -239,7 +254,12 @@ _Inputs considered:_ `docs/project-plan.md` (Fase 03 bullets and "Pontos de Aten
 
 **Recommendation:** Option A — invoking the binaries directly against a presigned internal URL avoids both a deprecated dependency (B) and a full 10GB local copy (C), while `execFile` keeps arguments shell-free. Thumbnail frame: 10% into the video (capped at 5 s, 0 s for very short clips), JPEG, scaled to 1280 px wide max.
 
-**Decision:** _[pending]_
+**Decision:** A (ffprobe/ffmpeg via execFile over presigned URL)
+
+**Libraries:** FFmpeg 7.x binaries (Debian `ffmpeg` package in the dev image) — no npm wrapper
+
+**Revisions:**
+- 2026-12-04 — Child processes are bounded by a configurable timeout (`WORKER_FFMPEG_TIMEOUT_MS`, default 120000 ms) passed to `execFile` (`killSignal: SIGKILL`). Failure classification: timeout or storage/network error → retryable (TD-03 retry path); `ffprobe` non-zero exit on the media, missing video stream or non-positive duration → permanent (`failed` immediately, message to DLQ). Rationale: resolves validation MD-2 (hung FFmpeg would block the consumer and leave the video in `processing`).
 
 ---
 
@@ -268,7 +288,9 @@ _Inputs considered:_ `docs/project-plan.md` (Fase 03 bullets and "Pontos de Aten
 
 **Recommendation:** Option A — a 64-bit random base64url slug is short, non-enumerable and dependency-free, and the unique index turns "no conflict" into a database guarantee; UUIDs (B) are not short and Sqids (C) are enumerable and require a sequential key the schema does not have.
 
-**Decision:** _[pending]_
+**Decision:** A (Random 11-char base64url slug + unique index)
+
+**Libraries:** — (`node:crypto`)
 
 ---
 
@@ -300,7 +322,12 @@ _Inputs considered:_ `docs/project-plan.md` (Fase 03 bullets and "Pontos de Aten
 
 **Recommendation:** Option A — redirecting to presigned URLs keeps the API as the authorization point while storage serves Range/206 natively, matching the C4 diagram; proxying (B) puts all playback bandwidth on the API, and a public bucket (C) cannot hide non-ready videos. URL TTL is configurable (default 1 h).
 
-**Decision:** _[pending]_
+**Decision:** A (302 to presigned GET URLs)
+
+**Libraries:** `@aws-sdk/s3-request-presigner@^3.x`
+
+**Revisions:**
+- 2026-12-04 — Download is public under the same visibility rule as streaming: `ready` videos for anyone, non-ready videos only for the owner (TD-12). Public read routes (`GET /videos/{slug}`, `/stream`, `/download`, `/thumbnail`) are exempt from the global throttler with `@SkipThrottle()`; authenticated upload routes keep the inherited default limit. Rationale: resolves validation AMB-1 and ICC-2.
 
 ---
 
@@ -327,7 +354,9 @@ _Inputs considered:_ `docs/project-plan.md` (Fase 03 bullets and "Pontos de Aten
 
 **Recommendation:** Option A — a single guarded status enum on the video with the persisted failure reason satisfies "pré-cadastro como rascunho" and the processing outcome with the least schema, and the "process only `processing` rows" rule makes the at-least-once consumer idempotent; a jobs table (B) adds a state machine no capability requires. Publication (draft → published) remains a Phase 04 concern and will be modeled separately (visibility/publication fields), not by overloading this enum.
 
-**Decision:** _[pending]_
+**Decision:** A (Status enum + failure_reason, idempotent worker)
+
+**Libraries:** —
 
 ---
 
@@ -354,7 +383,9 @@ _Inputs considered:_ `docs/project-plan.md` (Fase 03 bullets and "Pontos de Aten
 
 **Recommendation:** Option A — configurable limits with defaults (10 GiB max, 64 MiB parts, 1 h URL TTL) keep the schema/compose/DTO contract consistent and allow tests to exercise genuine multi-part uploads with a few-MiB fixture; hard-coding (B) forces huge fixtures.
 
-**Decision:** _[pending]_
+**Decision:** A (Configurable policy with safe defaults)
+
+**Libraries:** —
 
 ---
 
@@ -385,7 +416,12 @@ _Inputs considered:_ `docs/project-plan.md` (Fase 03 bullets and "Pontos de Aten
 
 **Recommendation:** Option A — optional authentication lets the same public resource serve anonymous viewers (ready videos only) and owners (any status) with a backwards-compatible guard change; a parallel owner endpoint (B) pre-empts Phase 04's panel, and exposing every status (C) leaks unpublished content.
 
-**Decision:** _[pending]_
+**Decision:** A (Optional authentication on public routes)
+
+**Libraries:** —
+
+**Revisions:**
+- 2026-12-04 — Upload routes target the caller's own channel: `POST /videos` resolves the channel from the JWT `sub` through `ChannelsService.findByUserId` (new method owned by `ChannelsModule`), and only that channel's owner may re-sign parts, list parts or complete the upload (`403 VIDEO_FORBIDDEN` otherwise). The `JwtAuthGuard` revision is recorded on `phase-02-auth/TD-02`. Rationale: resolves validation AMB-2, DG-1 and ICC-3.
 
 ---
 
@@ -416,7 +452,12 @@ _Inputs considered:_ `docs/project-plan.md` (Fase 03 bullets and "Pontos de Aten
 
 **Recommendation:** Option A — real services plus an in-process worker make the e2e deterministic and faithful to the code under review, and runtime-generated fixtures avoid committing binaries; relying on the background container (B) is non-deterministic and mocking (C) contradicts the project's testing rules.
 
-**Decision:** _[pending]_
+**Decision:** A (Real infra + in-process worker + runtime fixtures)
+
+**Libraries:** —
+
+**Revisions:**
+- 2026-12-04 — The testing-guide reference `references/external-systems.md` ("Object Storage — Local Filesystem", "Message Queue — technology TBD") is updated in this phase to the real MinIO + RabbitMQ strategy decided here. Rationale: resolves validation ICC-1.
 
 ---
 
@@ -424,16 +465,16 @@ _Inputs considered:_ `docs/project-plan.md` (Fase 03 bullets and "Pontos de Aten
 
 | ID | Scope | Decision | Recommendation | Choice |
 |----|-------|----------|---------------|--------|
-| TD-01 | Backend | Message Queue Technology | RabbitMQ | _[pending]_ |
-| TD-02 | Backend | NestJS ↔ RabbitMQ Integration Library | `@golevelup/nestjs-rabbitmq@^7.1.2` | _[pending]_ |
-| TD-03 | Backend | Queue Topology, Retries and Dead-Letter Handling | Delayed retry queue + DLX/DLQ | _[pending]_ |
-| TD-04 | Cross-layer | Upload Protocol for Files up to 10GB | S3 multipart with presigned part URLs | _[pending]_ |
-| TD-05 | Backend | Object Storage Usage — SDK, Bucket/Key Layout and Endpoints | AWS SDK v3, single private bucket, dual endpoint | _[pending]_ |
-| TD-06 | Backend | Video Worker Runtime and Deployment | Same codebase, separate entrypoint + container | _[pending]_ |
-| TD-07 | Backend | Media Probing and Thumbnail Extraction | ffprobe/ffmpeg via execFile over presigned URL | _[pending]_ |
-| TD-08 | Cross-layer | Unique Video URL Identifier | 11-char base64url random slug + unique index | _[pending]_ |
-| TD-09 | Cross-layer | Streaming and Download Delivery | 302 to presigned GET URLs | _[pending]_ |
-| TD-10 | Backend | Video Status Lifecycle and Processing Idempotency | Status enum + failure_reason, idempotent worker | _[pending]_ |
-| TD-11 | Backend | Upload Limits and Policies | Configurable (10 GiB / 64 MiB / 1 h) | _[pending]_ |
-| TD-12 | Backend | Access to Non-Ready Videos on Public Routes | Optional authentication on public routes | _[pending]_ |
-| TD-13 | Backend | Test Strategy for Storage, Queue and Worker | Real infra + in-process worker + runtime fixtures | _[pending]_ |
+| TD-01 | Backend | Message Queue Technology | RabbitMQ | A (RabbitMQ) |
+| TD-02 | Backend | NestJS ↔ RabbitMQ Integration Library | `@golevelup/nestjs-rabbitmq@^7.1.2` | A (`@golevelup/nestjs-rabbitmq`) |
+| TD-03 | Backend | Queue Topology, Retries and Dead-Letter Handling | Delayed retry queue + DLX/DLQ | A (Delayed retry queue + DLX/DLQ) |
+| TD-04 | Cross-layer | Upload Protocol for Files up to 10GB | S3 multipart with presigned part URLs | A (S3 multipart with presigned part URLs) |
+| TD-05 | Backend | Object Storage Usage — SDK, Bucket/Key Layout and Endpoints | AWS SDK v3, single private bucket, dual endpoint | A (AWS SDK v3, single private bucket, dual endpoint) |
+| TD-06 | Backend | Video Worker Runtime and Deployment | Same codebase, separate entrypoint + container | A (Same codebase, separate entrypoint + container) |
+| TD-07 | Backend | Media Probing and Thumbnail Extraction | ffprobe/ffmpeg via execFile over presigned URL | A (ffprobe/ffmpeg via execFile over presigned URL) |
+| TD-08 | Cross-layer | Unique Video URL Identifier | 11-char base64url random slug + unique index | A (Random 11-char base64url slug + unique index) |
+| TD-09 | Cross-layer | Streaming and Download Delivery | 302 to presigned GET URLs | A (302 to presigned GET URLs) |
+| TD-10 | Backend | Video Status Lifecycle and Processing Idempotency | Status enum + failure_reason, idempotent worker | A (Status enum + failure_reason, idempotent worker) |
+| TD-11 | Backend | Upload Limits and Policies | Configurable (10 GiB / 64 MiB / 1 h) | A (Configurable policy with safe defaults) |
+| TD-12 | Backend | Access to Non-Ready Videos on Public Routes | Optional authentication on public routes | A (Optional authentication on public routes) |
+| TD-13 | Backend | Test Strategy for Storage, Queue and Worker | Real infra + in-process worker + runtime fixtures | A (Real infra + in-process worker + runtime fixtures) |

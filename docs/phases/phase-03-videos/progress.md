@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 1/14 completed
+**SIs:** 2/14 completed
 
 _Execution mode: continuous (user requested no per-SI pauses). Tests run directly in the `nestjs-api` container (`--runInBand`)._
 
@@ -13,9 +13,11 @@ _Execution mode: continuous (user requested no per-SI pauses). Tests run directl
   - Host port 5432 is held by another local project; a git-excluded `compose.override.yaml` remaps `db` to 15432 on this machine only (not part of the deliverable).
 
 ### SI-03.2 — Dependências e Namespaces de Configuração
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 12 passing (src/config)
+- **Observations:** 
+  - Installed @aws-sdk/client-s3 / @aws-sdk/s3-request-presigner 3.1185.0, @golevelup/nestjs-rabbitmq 7.1.2, @types/amqplib 0.10.8 (dev).
+  - Typed the `validate` helper in `env.validation.integration-spec.ts` (Joi returns `any`); this also clears 2 lint errors that already existed in that file.
 
 ### SI-03.3 — StorageModule: Cliente S3, Multipart e URLs Pré-assinadas
 - **Status:** pending

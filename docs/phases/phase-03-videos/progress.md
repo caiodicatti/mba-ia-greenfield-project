@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 2/14 completed
+**SIs:** 3/14 completed
 
 _Execution mode: continuous (user requested no per-SI pauses). Tests run directly in the `nestjs-api` container (`--runInBand`)._
 
@@ -20,9 +20,11 @@ _Execution mode: continuous (user requested no per-SI pauses). Tests run directl
   - Typed the `validate` helper in `env.validation.integration-spec.ts` (Joi returns `any`); this also clears 2 lint errors that already existed in that file.
 
 ### SI-03.3 — StorageModule: Cliente S3, Multipart e URLs Pré-assinadas
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 7 passing (2 unit storage.module.spec, 5 integration against real MinIO)
+- **Observations:** 
+  - Added `src/test/storage-test.helpers.ts`: tests run inside the Docker network, so presigned URLs are signed for `S3_ENDPOINT` (the test process plays the external client); also a prefix-cleanup helper.
+  - Error mapping lives in `storage.errors.ts` (`MultipartUploadNotFoundError`) — a storage-level error, translated to domain exceptions by VideosService.
 
 ### SI-03.4 — MessagingModule: Topologia RabbitMQ (fila, retry e DLQ)
 - **Status:** pending

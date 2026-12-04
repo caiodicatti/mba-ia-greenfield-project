@@ -358,6 +358,9 @@ _Inputs considered:_ `docs/project-plan.md` (Fase 03 bullets and "Pontos de Aten
 
 **Libraries:** —
 
+**Revisions:**
+- 2026-12-04 — Completion ordering (`POST /videos/{id}/upload/complete`): (1) list uploaded parts and validate them against the declared size; (2) `CompleteMultipartUpload` in storage; (3) inside one DB transaction, set `status = processing`, clear `upload_id`, and publish `video.uploaded` awaiting the publisher confirm — a publish failure throws, the transaction rolls back and the video stays `draft` (API answers `503 QUEUE_UNAVAILABLE`); (4) a retried completion whose storage upload is already completed (`NoSuchUpload`) proceeds when `HeadObject` finds the object, so retries are idempotent. A transactional outbox was rejected as disproportionate for a single event type. Rationale: resolves validation AMB-3.
+
 ---
 
 ## TD-11: Upload Limits and Policies

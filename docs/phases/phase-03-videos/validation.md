@@ -1,11 +1,11 @@
 ---
 kind: phase
 name: phase-03-videos
-status: dirty
-issue_count: 1
+status: clean
+issue_count: 0
 sources_mtime:
-  docs/phases/phase-03-videos/context.md: "2026-12-04T19:44:46-03:00"
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-04T19:43:47-03:00"
+  docs/phases/phase-03-videos/context.md: "2026-12-04T19:46:33-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-04T19:46:15-03:00"
   docs/decisions/technical-decisions-openapi-docs-nestjs.md: "2026-12-04T18:41:40-03:00"
 issues:
   - id: AMB-1
@@ -97,8 +97,9 @@ issues:
     summary: "TD-13 pending — Test Strategy for Storage, Queue and Worker"
     resolved_by: "phase-03-videos/TD-13"
   - id: AMB-3
-    status: open
+    status: resolved
     summary: "Completion: order of DB status update vs job publish not decided"
+    resolved_by: "phase-03-videos/TD-10 (revision)"
 advisories: []
 ---
 
@@ -112,7 +113,7 @@ _None._
 
 ### Ambiguities
 
-- **AMB-3** — TD-04 (complete multipart upload), TD-10 (`draft → processing` on completion) and TD-03 (job delivery) are decided, but none states the order of the three side effects on `POST /videos/{id}/upload/complete` — S3 `CompleteMultipartUpload`, the DB status change and the `video.uploaded` publish — nor what happens when the publish fails after the DB row says `processing` (the video would be stuck: no message, no worker) or when the client retries a completion whose multipart upload was already completed in storage (MinIO answers `NoSuchUpload`). Explicit choice: (a) complete in storage first, then change the status and publish with publisher confirms inside one DB transaction (publish failure rolls the status back to `draft`; a retried completion treats `NoSuchUpload` + existing object as already completed); (b) transactional outbox table relayed to the broker; (c) publish first, then update status.
+_None._
 
 ### Missing Decisions
 
@@ -136,6 +137,7 @@ _None._ _(no UI scope in this phase)_
 
 ## Resolved Issues
 
+- **AMB-3** _(resolved_by phase-03-videos/TD-10 (revision))_ — Completion: order of DB status update vs job publish not decided.
 - **AMB-1** _(resolved_by phase-03-videos/TD-09 (revision))_ — Download: anonymous viewers or authenticated users only?.
 - **AMB-2** _(resolved_by phase-03-videos/TD-12 (revision))_ — Upload ownership/route shape: caller's channel vs explicit channel id.
 - **MD-1** _(resolved_by phase-03-videos/TD-05 (revision))_ — No decision on abandoned multipart uploads / storage growth.

@@ -17,7 +17,7 @@ libs:
     context7_id: "/websites/rabbitmq"
     fetched_at: "2026-12-04T19:34:00-03:00"
 sources_mtime:
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-04T19:43:47-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-04T19:46:15-03:00"
 ---
 
 # phase-03-videos — Library References

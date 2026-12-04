@@ -3,7 +3,7 @@ kind: phase
 name: phase-03-videos
 sources_mtime:
   docs/project-plan.md: "2026-12-04T18:41:40-03:00"
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-04T19:40:55-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-04T19:46:15-03:00"
   docs/decisions/technical-decisions-openapi-docs-nestjs.md: "2026-12-04T18:41:40-03:00"
   docs/phases/phase-01-configuracao-base/context.md: "2026-12-04T18:41:40-03:00"
   docs/phases/phase-02-auth/context.md: "2026-12-04T18:41:40-03:00"
@@ -153,6 +153,9 @@ _Source files:_
 **Recommendation:** a single guarded status enum on the video with the persisted failure reason satisfies "pré-cadastro como rascunho" and the processing outcome with the least schema, and the "process only `processing` rows" rule makes the at-least-once consumer idempotent; a jobs table (B) adds a state machine no capability requires. Publication (draft → published) remains a Phase 04 concern and will be modeled separately (visibility/publication fields), not by overloading this enum.
 
 **Libraries:** —
+
+**Revisions:**
+- 2026-12-04 — Completion ordering (`POST /videos/{id}/upload/complete`): (1) list uploaded parts and validate them against the declared size; (2) `CompleteMultipartUpload` in storage; (3) inside one DB transaction, set `status = processing`, clear `upload_id`, and publish `video.uploaded` awaiting the publisher confirm — a publish failure throws, the transaction rolls back and the video stays `draft` (API answers `503 QUEUE_UNAVAILABLE`); (4) a retried completion whose storage upload is already completed (`NoSuchUpload`) proceeds when `HeadObject` finds the object, so retries are idempotent. A transactional outbox was rejected as disproportionate for a single event type. Rationale: resolves validation AMB-3.
 
 ### phase-03-videos/TD-11
 

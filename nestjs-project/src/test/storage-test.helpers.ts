@@ -1,17 +1,6 @@
 import { DeleteObjectsCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
 import type { S3Client } from '@aws-sdk/client-s3';
 
-/**
- * Tests run inside the Docker network, where `S3_PUBLIC_ENDPOINT`
- * (http://localhost:9000, meant for the host browser) is unreachable.
- * The test process plays the "external client", so presigned URLs are
- * signed for the internal endpoint instead. Call before compiling modules.
- */
-export function usePublicEndpointReachableFromTests(): void {
-  process.env.S3_PUBLIC_ENDPOINT =
-    process.env.S3_ENDPOINT ?? 'http://minio:9000';
-}
-
 /** Removes every object under `prefix` (test cleanup). */
 export async function deleteObjectsWithPrefix(
   client: S3Client,

@@ -3,10 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigModule } from '@nestjs/config';
 import type { S3Client } from '@aws-sdk/client-s3';
 import storageConfig from '../config/storage.config';
-import {
-  deleteObjectsWithPrefix,
-  usePublicEndpointReachableFromTests,
-} from '../test/storage-test.helpers';
+import { deleteObjectsWithPrefix } from '../test/storage-test.helpers';
 import { S3_LIMITS, STORAGE_CLIENTS } from './storage.constants';
 import { MultipartUploadNotFoundError } from './storage.errors';
 import { StorageModule } from './storage.module';
@@ -25,7 +22,6 @@ describe('StorageService (integration — MinIO)', () => {
   const prefix = `test/storage-${randomUUID()}/`;
 
   beforeAll(async () => {
-    usePublicEndpointReachableFromTests();
     module = await Test.createTestingModule({
       imports: [
         ConfigModule.forRoot({ isGlobal: true, load: [storageConfig] }),

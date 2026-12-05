@@ -23,9 +23,9 @@
   },
   "setupFiles": [
     "dotenv/config",
-    "<rootDir>/src/test/test-env.ts"
+    "<rootDir>/../src/test/test-env.ts"
   ],
-  "globalSetup": "<rootDir>/src/test/global-setup.ts",
+  "globalSetup": "<rootDir>/../src/test/global-setup.ts",
   "transformIgnorePatterns": [
     "/node_modules/(?!promise-breaker/)"
   ]

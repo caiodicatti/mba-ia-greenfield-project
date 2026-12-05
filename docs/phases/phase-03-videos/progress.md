@@ -28,7 +28,7 @@ _Execution mode: continuous (user requested no per-SI pauses). Tests run directl
 
 ### SI-03.4 — MessagingModule: Topologia RabbitMQ (fila, retry e DLQ)
 - **Status:** completed
-- **Tests:** 4 passing (integration, real RabbitMQ) — storage/config suites re-run green; existing e2e 52/52 with the new Jest setup
+- **Tests:** 4 passing (integration, real RabbitMQ) — storage/config suites re-run green; existing e2e 52/52 with the new Jest setup (after fixing the e2e config paths: `rootDir` of `test/jest-e2e.json` is `test/`)
 - **Observations:** 
   - Tests use a dedicated vhost `streamtube_test` (created by Jest `globalSetup` → `src/test/global-setup.ts` via the management API; `src/test/test-env.ts` points `RABBITMQ_URL` at it) so the `video-worker` container never consumes test messages. The same setup file signs presigned URLs for `S3_ENDPOINT` in tests (replaces the per-test helper from SI-03.3; planned in SI-03.13 as `test/e2e-env.ts`, centralized here for both Jest configs).
   - `amqp-connection-manager@5` (dependency of golevelup 7.1.2) requires the ESM-only `promise-breaker@7`; Node 25 handles it natively but Jest's CJS runtime does not — both Jest configs transpile only that package with ts-jest (`transformIgnorePatterns`).

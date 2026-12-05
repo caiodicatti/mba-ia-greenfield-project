@@ -1,4 +1,7 @@
-import { RabbitMQModule } from '@golevelup/nestjs-rabbitmq';
+import {
+  MessageHandlerErrorBehavior,
+  RabbitMQModule,
+} from '@golevelup/nestjs-rabbitmq';
 import { Module } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import rabbitmqConfig from '../config/rabbitmq.config';
@@ -24,6 +27,9 @@ import {
         prefetchCount: 1,
         connectionInitOptions: { wait: true, timeout: 20000 },
         registerHandlers: true,
+        // 7.1.2 defaults to REQUEUE: an unexpected handler error would loop the
+        // message forever. NACK (no requeue) dead-letters it to the DLQ instead.
+        defaultSubscribeErrorBehavior: MessageHandlerErrorBehavior.NACK,
       }),
     }),
   ],

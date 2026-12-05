@@ -22,6 +22,34 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  # Video processing worker: same image/codebase as the API, separate process
+  # (src/worker.ts) consuming the RabbitMQ queue and running FFmpeg.
+  video-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    command: ["npm", "run", "start:worker:dev"]
+    volumes:
+      - .:/home/node/app
+      - node-modules:/home/node/app/node_modules
+    depends_on:
+      db:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      # Written by src/worker.ts once the RabbitMQ consumer is registered.
+      test: ["CMD", "test", "-f", "/tmp/video-worker.ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    restart: unless-stopped
+
   db:
     image: postgres:17
     ports:

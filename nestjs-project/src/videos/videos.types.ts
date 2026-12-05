@@ -1,5 +1,5 @@
 import type { UploadedPart } from '../storage/storage.types';
-import type { Video } from './entities/video.entity';
+import type { Video, VideoMetadata } from './entities/video.entity';
 
 export interface PresignedPart {
   partNumber: number;
@@ -28,4 +28,10 @@ export interface InitiateUploadInput {
   fileName: string;
   fileSize: number;
   contentType: string;
+}
+
+export interface ProcessingResult {
+  durationSeconds: number;
+  metadata: VideoMetadata;
+  thumbnailKey: string;
 }

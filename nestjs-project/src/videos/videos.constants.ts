@@ -23,3 +23,6 @@ export const VIDEO_PUBLISH_TIMEOUT_MS = 5000;
 export const VIDEO_THUMBNAIL = {
   CONTENT_TYPE: 'image/jpeg',
 } as const;
+
+/** Keeps FFmpeg error output stored in `failure_reason` readable. */
+export const VIDEO_FAILURE_REASON_MAX_LENGTH = 1000;

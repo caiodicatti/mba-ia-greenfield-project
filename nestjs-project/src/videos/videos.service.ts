@@ -25,12 +25,14 @@ import { Video, VideoStatus } from './entities/video.entity';
 import { generateVideoSlug } from './slug.util';
 import { VideoEventsPublisher } from './video-events.publisher';
 import {
+  VIDEO_FAILURE_REASON_MAX_LENGTH,
   VIDEO_SLUG,
   VIDEO_STORAGE_KEYS,
   VIDEO_THUMBNAIL,
 } from './videos.constants';
 import type {
   InitiateUploadInput,
+  ProcessingResult,
   PresignedParts,
   UploadProgress,
   UploadSession,
@@ -228,6 +230,43 @@ export class VideosService {
       throw new VideoNotReadyException();
     }
     return video;
+  }
+
+  /** Worker: the video referenced by a `video.uploaded` message, if any. */
+  async findForProcessing(videoId: string): Promise<Video | null> {
+    return this.videoRepository.findOneBy({ id: videoId });
+  }
+
+  /**
+   * Worker: `processing -> ready`. Returns false when the video is no longer
+   * processing (duplicate delivery), leaving it untouched.
+   */
+  async markReady(videoId: string, result: ProcessingResult): Promise<boolean> {
+    const { affected } = await this.videoRepository.update(
+      { id: videoId, status: VideoStatus.PROCESSING },
+      {
+        status: VideoStatus.READY,
+        duration_seconds: result.durationSeconds,
+        metadata: result.metadata,
+        thumbnail_key: result.thumbnailKey,
+        failure_reason: null,
+        processed_at: new Date(),
+      },
+    );
+    return Boolean(affected);
+  }
+
+  /** Worker: `processing -> failed` with the reason shown to the owner. */
+  async markFailed(videoId: string, reason: string): Promise<boolean> {
+    const { affected } = await this.videoRepository.update(
+      { id: videoId, status: VideoStatus.PROCESSING },
+      {
+        status: VideoStatus.FAILED,
+        failure_reason: reason.slice(0, VIDEO_FAILURE_REASON_MAX_LENGTH),
+        processed_at: new Date(),
+      },
+    );
+    return Boolean(affected);
   }
 
   private async saveWithUniqueSlug(video: Video): Promise<Video> {

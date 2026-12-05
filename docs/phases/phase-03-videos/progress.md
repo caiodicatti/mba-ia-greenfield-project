@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 11/14 completed
+**SIs:** 12/14 completed
 
 _Execution mode: continuous (user requested no per-SI pauses). Tests run directly in the `nestjs-api` container (`--runInBand`)._
 
@@ -93,9 +93,14 @@ _Execution mode: continuous (user requested no per-SI pauses). Tests run directl
   - Fixtures: `src/test/video-fixtures.ts` generates media at runtime with `ffmpeg -f lavfi` in a temp dir (nothing binary committed).
 
 ### SI-03.12 — Worker de Vídeo: Consumer, Retry/DLQ e Container
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 20 new passing — processing service unit 8, consumer unit 8, worker integration 4 (WorkerModule on real Postgres + MinIO + RabbitMQ test vhost + FFmpeg: valid → ready with duration/metadata/thumbnail; invalid → failed + DLQ with no retry; transient → 3 attempts via TTL retry queue → failed + DLQ with x-retry-count 2; duplicate delivery ignored). Full unit+integration 245, e2e 66, lint 0 errors, build OK; `video-worker` container healthy and consuming
+- **Observations:**
+  - Worker = same codebase, separate entrypoint (`src/worker.ts`, `NestFactory.createApplicationContext(WorkerModule)`) and separate compose service `video-worker`; healthcheck checks a readiness file written after the consumer registers.
+  - Config/TypeORM options extracted to `src/config/config-module.options.ts` and `src/database/typeorm.options.ts` (shared by AppModule and WorkerModule); WorkerModule adds `User` to entities because Video → Channel → User relations must resolve without UsersModule.
+  - `defaultSubscribeErrorBehavior: NACK` set in MessagingModule: golevelup 7.1.2 defaults to REQUEUE, which would loop an unexpected handler error forever instead of dead-lettering it.
+  - Transitions `markReady`/`markFailed` are conditional updates on `status = processing` (idempotent under redelivery); `failure_reason` capped at 1000 chars.
+  - `dist-worker` excluded from `tsconfig.json` (the dev watcher otherwise reads its own .d.ts output: TS5055).
 
 ### SI-03.13 — Fluxo Completo Upload → Processamento → Streaming
 - **Status:** pending

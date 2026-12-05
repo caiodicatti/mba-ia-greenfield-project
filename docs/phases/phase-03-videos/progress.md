@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 13/14 completed
+**SIs:** 14/14 completed
 
 _Execution mode: continuous (user requested no per-SI pauses). Tests run directly in the `nestjs-api` container (`--runInBand`)._
 
@@ -112,6 +112,10 @@ _Execution mode: continuous (user requested no per-SI pauses). Tests run directl
   - Multi-part fixture: `VideoFixtures.validVideo({ noise: true })` adds temporal noise so 3 s at 640x480 is ~17 MB; large buffers compared with `Buffer.equals` (Jest deep equality on 17 MB hangs).
 
 ### SI-03.14 — Contrato OpenAPI e Documentação de IA
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** `src/openapi-export.integration-spec.ts` 9 passing (export in sync); `openapi.json` lists the 8 `/videos` routes; every file cited in the new CLAUDE.md sections checked to exist
+- **Observations:**
+  - `openapi.json` regenerated with `npm run openapi:export`; `src/metadata.ts` is a stub by design (tsc plugin path) and needed no change.
+  - Root `CLAUDE.md`: Message Queue = RabbitMQ, worker container, new "Videos (Phase 03)" section. `nestjs-project/CLAUDE.md`: readiness checks and services for MinIO/RabbitMQ/worker, worker scripts, "Videos" section (modules, routes, topology, storage layout, env vars with defaults from `env.validation.ts`, tests).
+  - Testing reference `external-systems.md`: Object Storage = MinIO real, Message Queue = RabbitMQ real, with the phase helpers and the golevelup caveats.
+  - Open point (pre-existing, out of scope): request DTOs without `@ApiProperty` (auth and videos) export with empty schemas because the Swagger CLI plugin does not run under the ts-node export script; the runtime Swagger built by `nest build` is unaffected.

@@ -20,11 +20,24 @@ See `docs/diagrams/software-arch.mermaid` for the full diagram. Key containers:
 
 - **Frontend** (Next.js) → calls API via REST, streams from Object Storage
 - **API** (Nest.js) → business rules, auth, reads/writes DB, uploads to storage, publishes jobs to queue, sends emails
-- **Video Worker** (FFmpeg) → consumes jobs from queue, processes videos, updates DB and storage
+- **Video Worker** (FFmpeg) → consumes jobs from queue, processes videos, updates DB and storage — same NestJS codebase, separate process/container (`video-worker`)
 - **Database** (PostgreSQL) → users, channels, videos, comments, likes
 - **Object Storage** (S3/MinIO) → video files and thumbnails
-- **Message Queue** (TBD) → video processing job queue
+- **Message Queue** (RabbitMQ) → video processing job queue, with TTL retry queue and DLQ
 - **Email Service** (SMTP) → account confirmation and password recovery
+
+## Videos (Phase 03)
+
+Upload and processing of videos up to 10 GB. Decisions: `docs/decisions/technical-decisions-phase-03-videos.md`; plan and progress: `docs/phases/phase-03-videos/`.
+
+- **Upload never passes through the API:** `POST /videos` creates a `draft` video and an S3 multipart upload and returns presigned part URLs; the client `PUT`s each part straight to MinIO, then calls `POST /videos/{id}/upload/complete`. Only the channel owner can create or complete an upload.
+- **Processing:** completing the upload sets `processing` and publishes `video.uploaded` to RabbitMQ; the `video-worker` runs `ffprobe` (duration/metadata) and `ffmpeg` (JPEG thumbnail) and sets `ready` or `failed`. Transient errors are retried through a TTL retry queue (`WORKER_MAX_ATTEMPTS`); invalid media and exhausted retries end in `failed` + `videos.processing.dlq`.
+- **Status flow:** `draft → processing → ready | failed`.
+- **Unique URL:** every video has an 11-char slug; `GET /videos/{slug}` is public for `ready` videos (non-ready videos are visible only to the owner).
+- **Streaming/download:** `GET /videos/{slug}/stream|download|thumbnail` answer `302` to short-lived presigned URLs; MinIO serves `Range` requests (`206`) — video bytes never pass through the API.
+- **Presigned URLs** are the only place a host-facing address is used: they are signed against `S3_PUBLIC_ENDPOINT` (`http://localhost:9000` in dev) so the browser can reach MinIO; every service-to-service connection uses the Compose service name.
+
+Backend details (modules, env vars, tests): `nestjs-project/CLAUDE.md` → "Videos".
 
 ## Docker Networking
 

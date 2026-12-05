@@ -1,6 +1,6 @@
 # phase-03-videos — Progress
 
-**Status:** in_progress
+**Status:** completed
 **SIs:** 14/14 completed
 
 _Execution mode: continuous (user requested no per-SI pauses). Tests run directly in the `nestjs-api` container (`--runInBand`)._
@@ -119,3 +119,12 @@ _Execution mode: continuous (user requested no per-SI pauses). Tests run directl
   - Root `CLAUDE.md`: Message Queue = RabbitMQ, worker container, new "Videos (Phase 03)" section. `nestjs-project/CLAUDE.md`: readiness checks and services for MinIO/RabbitMQ/worker, worker scripts, "Videos" section (modules, routes, topology, storage layout, env vars with defaults from `env.validation.ts`, tests).
   - Testing reference `external-systems.md`: Object Storage = MinIO real, Message Queue = RabbitMQ real, with the phase helpers and the golevelup caveats.
   - Open point (pre-existing, out of scope): request DTOs without `@ApiProperty` (auth and videos) export with empty schemas because the Swagger CLI plugin does not run under the ts-node export script; the runtime Swagger built by `nest build` is unaffected.
+
+## Final verification (2026-12-05, inside `nestjs-api`)
+
+- `npm test -- --runInBand`: 36 suites, 248 tests passing
+- `npm run test:e2e`: 6 suites, 68 tests passing
+- `npx tsc --noEmit`: exit 0
+- `npm run lint`: exit 0 (0 errors, 49 warnings — warnings-level rules per the project ESLint config)
+- `npm run build`: exit 0
+- Compose smoke: the `video-worker` container (healthy) processed a real `video.uploaded` on the dev vhost to `ready` (duration 2.000 s, thumbnail) in ~1.2 s; smoke data removed afterwards.

@@ -60,10 +60,12 @@ describe('StorageService (integration — MinIO)', () => {
       [2, second.length],
     ]);
     expect(await storage.objectExists(key)).toBe(true);
+    expect(await storage.getObjectSize(key)).toBe(first.length + second.length);
   });
 
   it('should report a missing object as not existing', async () => {
     expect(await storage.objectExists(`${prefix}missing`)).toBe(false);
+    expect(await storage.getObjectSize(`${prefix}missing`)).toBeNull();
   });
 
   it('should map an unknown multipart upload to MultipartUploadNotFoundError', async () => {

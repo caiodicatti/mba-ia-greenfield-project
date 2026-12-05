@@ -54,3 +54,69 @@ export class ChannelNotFoundException extends DomainException {
     super('CHANNEL_NOT_FOUND', 404, 'Channel not found');
   }
 }
+
+export class VideoNotFoundException extends DomainException {
+  constructor() {
+    super('VIDEO_NOT_FOUND', 404, 'Video not found');
+  }
+}
+
+export class VideoForbiddenException extends DomainException {
+  constructor() {
+    super('VIDEO_FORBIDDEN', 403, 'You do not own this video');
+  }
+}
+
+export class VideoInvalidStatusException extends DomainException {
+  constructor() {
+    super('VIDEO_INVALID_STATUS', 409, 'Video is not awaiting upload');
+  }
+}
+
+export class VideoNotReadyException extends DomainException {
+  constructor() {
+    super('VIDEO_NOT_READY', 409, 'Video is not ready');
+  }
+}
+
+export class VideoFileTooLargeException extends DomainException {
+  constructor() {
+    super(
+      'VIDEO_FILE_TOO_LARGE',
+      422,
+      'Video file exceeds the maximum allowed size',
+    );
+  }
+}
+
+export class InvalidPartNumberException extends DomainException {
+  constructor() {
+    super('INVALID_PART_NUMBER', 400, 'Part number out of range');
+  }
+}
+
+export class UploadIncompleteException extends DomainException {
+  constructor() {
+    super('UPLOAD_INCOMPLETE', 422, 'Upload is missing parts');
+  }
+}
+
+export class UploadSizeMismatchException extends DomainException {
+  constructor() {
+    super(
+      'UPLOAD_SIZE_MISMATCH',
+      422,
+      'Uploaded size does not match the declared file size',
+    );
+  }
+}
+
+export class QueueUnavailableException extends DomainException {
+  constructor() {
+    super(
+      'QUEUE_UNAVAILABLE',
+      503,
+      'Processing queue is unavailable, retry later',
+    );
+  }
+}

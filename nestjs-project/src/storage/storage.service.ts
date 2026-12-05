@@ -129,11 +129,16 @@ export class StorageService implements OnModuleDestroy {
   }
 
   async objectExists(key: string): Promise<boolean> {
+    return (await this.getObjectSize(key)) !== null;
+  }
+
+  /** Size in bytes of a stored object, or `null` when it does not exist. */
+  async getObjectSize(key: string): Promise<number | null> {
     try {
-      await this.internal.send(
+      const head = await this.internal.send(
         new HeadObjectCommand({ Bucket: this.config.bucket, Key: key }),
       );
-      return true;
+      return head.ContentLength ?? 0;
     } catch (error) {
       if (
         error instanceof NotFound ||
@@ -141,7 +146,7 @@ export class StorageService implements OnModuleDestroy {
         (error instanceof S3ServiceException &&
           error.$metadata.httpStatusCode === 404)
       ) {
-        return false;
+        return null;
       }
       throw error;
     }

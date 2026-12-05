@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 7/14 completed
+**SIs:** 8/14 completed
 
 _Execution mode: continuous (user requested no per-SI pauses). Tests run directly in the `nestjs-api` container (`--runInBand`)._
 
@@ -57,9 +57,14 @@ _Execution mode: continuous (user requested no per-SI pauses). Tests run directl
   - Regression found here and fixed in its own commit: since SI-03.5 `Channel#videos` references `Video`, so `AppModule` (`autoLoadEntities`) must load `Video`; `VideosModule` (entity only) was registered in `AppModule` now instead of in SI-03.9 — without it TypeORM retried the connection and every e2e `beforeAll` timed out.
 
 ### SI-03.8 — VideosService: Pré-cadastro, URLs de Parte e Conclusão do Upload
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 31 new passing — slug.util 2, videos.service unit 23, videos.service integration 3 (real Postgres + MinIO + RabbitMQ, incl. publish-failure rollback then successful retry), videos.module 1; storage suite re-run with getObjectSize (7); e2e 52 passing
+- **Observations:** 
+  - Added `StorageService.getObjectSize` (HeadObject): the TD-10 retry path validates the stored object's size against `size_bytes` when the multipart is already gone (`NoSuchUpload`).
+  - Content type is validated by the DTO only (`VALIDATION_ERROR` per Error Catalog); a service-level check would have surfaced as a 500, so it was dropped.
+  - Completion also requires every non-final part to have the agreed part size (else `UPLOAD_SIZE_MISMATCH`), avoiding the storage's own `EntityTooSmall` 500 path. Part layout raises the part size if needed to respect the 10,000-part S3 limit.
+  - `VideoEventsPublisher` bounds the publisher-confirm wait (`VIDEO_PUBLISH_TIMEOUT_MS` = 5 s): amqp-connection-manager buffers publishes while disconnected, which would otherwise hang the request instead of returning 503 QUEUE_UNAVAILABLE.
+  - New `src/common/database/pg-errors.ts` (`isUniqueViolationOnColumn`) for the slug retry. ChannelsService keeps its own private copy — consolidating it is a follow-up (out of scope).
 
 ### SI-03.9 — Endpoints de Upload (VideosController)
 - **Status:** pending

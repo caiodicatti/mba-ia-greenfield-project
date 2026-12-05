@@ -4,6 +4,10 @@ RUN apt update && apt install -y procps curl
 
 WORKDIR /home/node/app
 
+# Pre-create the node_modules mount point owned by `node`, so the named
+# volume mounted there inherits the ownership on first creation.
+RUN mkdir -p /home/node/app/node_modules && chown -R node:node /home/node/app
+
 USER node
 
 CMD [ "tail", "-f", "/dev/null" ] 

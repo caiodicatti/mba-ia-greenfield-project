@@ -24,12 +24,14 @@ This project runs inside Docker. Always use the container for development:
 # Start containers
 docker compose up -d
 
-# Install dependencies (first time only)
+# Install dependencies (first time, and after the node-modules volume is recreated)
 docker compose exec nestjs-api npm install
 
 # Run the dev server (watch mode)
 docker compose exec nestjs-api npm run start:dev
 ```
+
+`node_modules` lives in the named volume `node-modules` (mounted over the bind mount), not in the host folder: reading it through the host bind mount makes module loading tens of times slower on Docker Desktop. Install packages only inside the container; the host `node_modules` (if any) is not used.
 
 Services:
 - `nestjs-api` — NestJS API, port `3000`

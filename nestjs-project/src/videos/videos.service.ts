@@ -14,6 +14,7 @@ import {
   VideoForbiddenException,
   VideoInvalidStatusException,
   VideoNotFoundException,
+  VideoNotReadyException,
 } from '../common/exceptions/domain.exception';
 import videosConfig from '../config/videos.config';
 import { S3_LIMITS } from '../storage/storage.constants';
@@ -23,7 +24,11 @@ import type { UploadedPart } from '../storage/storage.types';
 import { Video, VideoStatus } from './entities/video.entity';
 import { generateVideoSlug } from './slug.util';
 import { VideoEventsPublisher } from './video-events.publisher';
-import { VIDEO_SLUG, VIDEO_STORAGE_KEYS } from './videos.constants';
+import {
+  VIDEO_SLUG,
+  VIDEO_STORAGE_KEYS,
+  VIDEO_THUMBNAIL,
+} from './videos.constants';
 import type {
   InitiateUploadInput,
   PresignedParts,
@@ -162,6 +167,67 @@ export class VideosService {
     });
 
     return this.videoRepository.findOneByOrFail({ id: video.id });
+  }
+
+  /**
+   * Public read by slug: `ready` videos are visible to everyone; any other
+   * status only to the channel owner (optional auth). Hidden videos answer
+   * 404 so their existence is not disclosed (phase-03-videos/TD-12).
+   */
+  async findViewableBySlug(
+    slug: string,
+    viewerUserId?: string,
+  ): Promise<Video> {
+    const video = await this.videoRepository.findOne({
+      where: { slug },
+      relations: { channel: true },
+    });
+    const visible =
+      video !== null &&
+      (video.status === VideoStatus.READY ||
+        (viewerUserId !== undefined && video.channel.user_id === viewerUserId));
+    if (!visible) {
+      throw new VideoNotFoundException();
+    }
+    return video;
+  }
+
+  /** Presigned inline URL; the storage serves Range requests (206). */
+  async getStreamUrl(slug: string, viewerUserId?: string): Promise<string> {
+    const video = await this.findPlayable(slug, viewerUserId);
+    return this.storage.presignGetObject(video.storage_key, {
+      contentType: video.content_type,
+    });
+  }
+
+  /** Presigned URL served as an attachment with the original file name. */
+  async getDownloadUrl(slug: string, viewerUserId?: string): Promise<string> {
+    const video = await this.findPlayable(slug, viewerUserId);
+    return this.storage.presignGetObject(video.storage_key, {
+      contentType: video.content_type,
+      downloadFileName: video.original_file_name,
+    });
+  }
+
+  async getThumbnailUrl(slug: string, viewerUserId?: string): Promise<string> {
+    const video = await this.findPlayable(slug, viewerUserId);
+    if (!video.thumbnail_key) {
+      throw new VideoNotFoundException();
+    }
+    return this.storage.presignGetObject(video.thumbnail_key, {
+      contentType: VIDEO_THUMBNAIL.CONTENT_TYPE,
+    });
+  }
+
+  private async findPlayable(
+    slug: string,
+    viewerUserId?: string,
+  ): Promise<Video> {
+    const video = await this.findViewableBySlug(slug, viewerUserId);
+    if (video.status !== VideoStatus.READY) {
+      throw new VideoNotReadyException();
+    }
+    return video;
   }
 
   private async saveWithUniqueSlug(video: Video): Promise<Video> {

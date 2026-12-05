@@ -19,3 +19,7 @@ export const VIDEO_FILE_NAME_MAX_LENGTH = 255;
 
 /** Max time to wait for the broker's publisher confirm before answering 503. */
 export const VIDEO_PUBLISH_TIMEOUT_MS = 5000;
+
+export const VIDEO_THUMBNAIL = {
+  CONTENT_TYPE: 'image/jpeg',
+} as const;

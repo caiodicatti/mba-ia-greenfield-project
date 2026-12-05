@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 9/14 completed
+**SIs:** 10/14 completed
 
 _Execution mode: continuous (user requested no per-SI pauses). Tests run directly in the `nestjs-api` container (`--runInBand`)._
 
@@ -58,7 +58,7 @@ _Execution mode: continuous (user requested no per-SI pauses). Tests run directl
 
 ### SI-03.8 — VideosService: Pré-cadastro, URLs de Parte e Conclusão do Upload
 - **Status:** completed
-- **Tests:** 31 new passing — slug.util 2, videos.service unit 23, videos.service integration 3 (real Postgres + MinIO + RabbitMQ, incl. publish-failure rollback then successful retry), videos.module 1; storage suite re-run with getObjectSize (7); e2e 52 passing
+- **Tests:** 26 new passing — slug.util 2, videos.service unit 20, videos.service integration 3 (real Postgres + MinIO + RabbitMQ, incl. publish-failure rollback then successful retry), videos.module 1; storage suite re-run with getObjectSize (7); e2e 52 passing
 - **Observations:**
   - Added `StorageService.getObjectSize` (HeadObject): the TD-10 retry path validates the stored object's size against `size_bytes` when the multipart is already gone (`NoSuchUpload`).
   - Content type is validated by the DTO only (`VALIDATION_ERROR` per Error Catalog); a service-level check would have surfaced as a 500, so it was dropped.
@@ -76,9 +76,13 @@ _Execution mode: continuous (user requested no per-SI pauses). Tests run directl
   - Request DTOs rely on the Swagger CLI plugin + JSDoc (per `nestjs-dtos.md`); response DTOs carry explicit `@ApiProperty`.
 
 ### SI-03.10 — Leitura Pública, Streaming, Download e Thumbnail
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 8 new unit (videos.service read paths) + 7 e2e (`test/videos-playback.e2e-spec.ts`, all scenarios of `specs/videos-playback.plan.md`); full e2e 66 passing; src/videos 39 passing
+- **Observations:**
+  - Redirects use Nest's `@Redirect()` with the handler returning `{ url }` (302); no video byte passes through the API — Range/206 is served by MinIO.
+  - Hidden (non-ready) videos answer 404 to non-owners, so existence is not disclosed; owners get 409 `VIDEO_NOT_READY` on stream/download/thumbnail.
+  - Thumbnail content type centralized in `VIDEO_THUMBNAIL.CONTENT_TYPE` (shared with the worker in SI-03.12).
+  - Corrected the SI-03.8 entry: `videos.service.spec.ts` had 20 tests (not 23) at that point.
 
 ### SI-03.11 — MediaProbeService: ffprobe e Thumbnail com Timeout
 - **Status:** pending

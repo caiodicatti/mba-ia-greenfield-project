@@ -1,5 +1,6 @@
 import { QueryFailedError } from 'typeorm';
 import {
+  VideoNotReadyException,
   ChannelNotFoundException,
   InvalidPartNumberException,
   QueueUnavailableException,
@@ -58,6 +59,7 @@ function setup(found: Video | null = makeVideo()) {
     create: jest.fn((data: Partial<Video>) => Object.assign(new Video(), data)),
     save: jest.fn((video: Video) => Promise.resolve(video)),
     createQueryBuilder: jest.fn().mockReturnValue(queryBuilder),
+    findOne: jest.fn().mockResolvedValue(found),
     findOneByOrFail: jest
       .fn()
       .mockResolvedValue(
@@ -82,6 +84,7 @@ function setup(found: Video | null = makeVideo()) {
     listParts: jest.fn().mockResolvedValue(parts(PART_SIZE, 36 * MiB)),
     completeMultipartUpload: jest.fn().mockResolvedValue(undefined),
     getObjectSize: jest.fn().mockResolvedValue(null),
+    presignGetObject: jest.fn().mockResolvedValue('https://storage/get'),
   };
   const publisher = {
     publishVideoUploaded: jest.fn().mockResolvedValue(undefined),
@@ -375,6 +378,92 @@ describe('VideosService', () => {
         service.completeUpload(OWNER_ID, 'video-id'),
       ).rejects.toBeInstanceOf(VideoInvalidStatusException);
       expect(publisher.publishVideoUploaded).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('public reads', () => {
+    const ready = () =>
+      makeVideo({
+        status: VideoStatus.READY,
+        upload_id: null,
+        thumbnail_key: 'thumbnails/video-id.jpg',
+      });
+
+    it('should show a ready video to anonymous viewers', async () => {
+      const { service, videoRepository } = setup(ready());
+
+      const video = await service.findViewableBySlug('abcdefghijk');
+
+      expect(video.status).toBe(VideoStatus.READY);
+      expect(videoRepository.findOne).toHaveBeenCalledWith({
+        where: { slug: 'abcdefghijk' },
+        relations: { channel: true },
+      });
+    });
+
+    it.each([VideoStatus.DRAFT, VideoStatus.PROCESSING, VideoStatus.FAILED])(
+      'should hide a %s video from anonymous viewers and other users',
+      async (status) => {
+        const { service } = setup(makeVideo({ status }));
+
+        await expect(
+          service.findViewableBySlug('abcdefghijk'),
+        ).rejects.toBeInstanceOf(VideoNotFoundException);
+        await expect(
+          service.findViewableBySlug('abcdefghijk', 'someone-else'),
+        ).rejects.toBeInstanceOf(VideoNotFoundException);
+      },
+    );
+
+    it('should show a non-ready video to its owner', async () => {
+      const { service } = setup(makeVideo({ status: VideoStatus.PROCESSING }));
+
+      const video = await service.findViewableBySlug('abcdefghijk', OWNER_ID);
+
+      expect(video.status).toBe(VideoStatus.PROCESSING);
+    });
+
+    it('should answer 404 for an unknown slug', async () => {
+      const { service } = setup(null);
+
+      await expect(
+        service.findViewableBySlug('missing'),
+      ).rejects.toBeInstanceOf(VideoNotFoundException);
+    });
+
+    it('should presign inline, attachment and thumbnail URLs for a ready video', async () => {
+      const { service, storage } = setup(ready());
+
+      await service.getStreamUrl('abcdefghijk');
+      await service.getDownloadUrl('abcdefghijk');
+      await service.getThumbnailUrl('abcdefghijk');
+
+      expect(storage.presignGetObject).toHaveBeenNthCalledWith(
+        1,
+        'videos/video-id/original',
+        { contentType: 'video/mp4' },
+      );
+      expect(storage.presignGetObject).toHaveBeenNthCalledWith(
+        2,
+        'videos/video-id/original',
+        { contentType: 'video/mp4', downloadFileName: 'clip.mp4' },
+      );
+      expect(storage.presignGetObject).toHaveBeenNthCalledWith(
+        3,
+        'thumbnails/video-id.jpg',
+        { contentType: 'image/jpeg' },
+      );
+    });
+
+    it('should answer VideoNotReady when the owner requests a non-ready file', async () => {
+      const { service, storage } = setup(
+        makeVideo({ status: VideoStatus.DRAFT }),
+      );
+
+      await expect(
+        service.getStreamUrl('abcdefghijk', OWNER_ID),
+      ).rejects.toBeInstanceOf(VideoNotReadyException);
+      expect(storage.presignGetObject).not.toHaveBeenCalled();
     });
   });
 });

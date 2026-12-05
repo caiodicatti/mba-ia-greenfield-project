@@ -7,7 +7,9 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Redirect,
 } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -17,6 +19,7 @@ import {
 } from '@nestjs/swagger';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { Public } from '../auth/decorators/public.decorator';
 import { ApiErrorEnvelope } from '../common/openapi/api-error-envelope.dto';
 import { CreatePartUrlsDto } from './dto/create-part-urls.dto';
 import { CreateVideoDto } from './dto/create-video.dto';
@@ -27,6 +30,16 @@ import { VideoResponseDto } from './dto/video-response.dto';
 import { VideosService } from './videos.service';
 
 const ERROR_SCHEMA = { $ref: getSchemaPath(ApiErrorEnvelope) };
+const REDIRECT_HEADERS = {
+  Location: {
+    description: 'Short-lived presigned URL on the object storage',
+    schema: { type: 'string', format: 'uri' },
+  },
+};
+
+interface RedirectTarget {
+  url: string;
+}
 
 @ApiTags('videos')
 @Controller('videos')
@@ -229,5 +242,123 @@ export class VideosController {
   ): Promise<VideoResponseDto> {
     const video = await this.videosService.completeUpload(user.sub, id);
     return VideoResponseDto.fromEntity(video);
+  }
+
+  @Public()
+  @SkipThrottle()
+  @Get(':slug')
+  @ApiOperation({
+    summary: 'Get a video by its unique URL',
+    description:
+      'Public. Ready videos are visible to everyone; drafts, processing and failed videos only to the channel owner (send the access token).',
+  })
+  @ApiResponse({ status: 200, description: 'Video', type: VideoResponseDto })
+  @ApiResponse({
+    status: 404,
+    description: 'VIDEO_NOT_FOUND',
+    schema: ERROR_SCHEMA,
+  })
+  async findBySlug(
+    @Param('slug') slug: string,
+    @CurrentUser() viewer: JwtPayload | undefined,
+  ): Promise<VideoResponseDto> {
+    const video = await this.videosService.findViewableBySlug(
+      slug,
+      viewer?.sub,
+    );
+    return VideoResponseDto.fromEntity(video);
+  }
+
+  @Public()
+  @SkipThrottle()
+  @Get(':slug/stream')
+  @Redirect()
+  @ApiOperation({
+    summary: 'Stream a video',
+    description:
+      'Public. Redirects (302) to a short-lived presigned URL; the object storage serves byte ranges (206 Partial Content) for seeking.',
+  })
+  @ApiResponse({
+    status: 302,
+    description: 'Redirect to the video file',
+    headers: REDIRECT_HEADERS,
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'VIDEO_NOT_FOUND',
+    schema: ERROR_SCHEMA,
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'VIDEO_NOT_READY (owner only)',
+    schema: ERROR_SCHEMA,
+  })
+  async stream(
+    @Param('slug') slug: string,
+    @CurrentUser() viewer: JwtPayload | undefined,
+  ): Promise<RedirectTarget> {
+    return { url: await this.videosService.getStreamUrl(slug, viewer?.sub) };
+  }
+
+  @Public()
+  @SkipThrottle()
+  @Get(':slug/download')
+  @Redirect()
+  @ApiOperation({
+    summary: 'Download a video',
+    description:
+      'Public. Redirects (302) to a presigned URL served as an attachment with the original file name.',
+  })
+  @ApiResponse({
+    status: 302,
+    description: 'Redirect to the file download',
+    headers: REDIRECT_HEADERS,
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'VIDEO_NOT_FOUND',
+    schema: ERROR_SCHEMA,
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'VIDEO_NOT_READY (owner only)',
+    schema: ERROR_SCHEMA,
+  })
+  async download(
+    @Param('slug') slug: string,
+    @CurrentUser() viewer: JwtPayload | undefined,
+  ): Promise<RedirectTarget> {
+    return { url: await this.videosService.getDownloadUrl(slug, viewer?.sub) };
+  }
+
+  @Public()
+  @SkipThrottle()
+  @Get(':slug/thumbnail')
+  @Redirect()
+  @ApiOperation({
+    summary: 'Get the video thumbnail',
+    description:
+      'Public. Redirects (302) to a presigned URL of the JPEG thumbnail generated during processing.',
+  })
+  @ApiResponse({
+    status: 302,
+    description: 'Redirect to the JPEG thumbnail',
+    headers: REDIRECT_HEADERS,
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'VIDEO_NOT_FOUND',
+    schema: ERROR_SCHEMA,
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'VIDEO_NOT_READY (owner only)',
+    schema: ERROR_SCHEMA,
+  })
+  async thumbnail(
+    @Param('slug') slug: string,
+    @CurrentUser() viewer: JwtPayload | undefined,
+  ): Promise<RedirectTarget> {
+    return { url: await this.videosService.getThumbnailUrl(slug, viewer?.sub) };
   }
 }

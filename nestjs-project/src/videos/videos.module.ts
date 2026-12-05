@@ -5,6 +5,7 @@ import { MessagingModule } from '../messaging/messaging.module';
 import { StorageModule } from '../storage/storage.module';
 import { Video } from './entities/video.entity';
 import { VideoEventsPublisher } from './video-events.publisher';
+import { VideosController } from './videos.controller';
 import { VideosService } from './videos.service';
 
 @Module({
@@ -14,6 +15,7 @@ import { VideosService } from './videos.service';
     StorageModule,
     MessagingModule,
   ],
+  controllers: [VideosController],
   providers: [VideosService, VideoEventsPublisher],
   exports: [VideosService],
 })

@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 8/14 completed
+**SIs:** 9/14 completed
 
 _Execution mode: continuous (user requested no per-SI pauses). Tests run directly in the `nestjs-api` container (`--runInBand`)._
 
@@ -67,9 +67,12 @@ _Execution mode: continuous (user requested no per-SI pauses). Tests run directl
   - New `src/common/database/pg-errors.ts` (`isUniqueViolationOnColumn`) for the slug retry. ChannelsService keeps its own private copy — consolidating it is a follow-up (out of scope).
 
 ### SI-03.9 — Endpoints de Upload (VideosController)
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 7 passing e2e (`test/videos-upload.e2e-spec.ts`, all scenarios of `specs/videos-upload.plan.md`); src/videos suites green; full e2e green
+- **Observations:** 
+  - `VideosModule` had already been registered in `AppModule` (see SI-03.7 note); this SI added `VideosController` to it.
+  - Added `test/helpers/e2e-app.ts` (`applyMainGlobals`, `clearThrottler`, `registerConfirmAndLogin`) shared by the video e2e suites; `auth.e2e-spec.ts` keeps its own local helpers (no refactor of existing tests).
+  - Request DTOs rely on the Swagger CLI plugin + JSDoc (per `nestjs-dtos.md`); response DTOs carry explicit `@ApiProperty`.
 
 ### SI-03.10 — Leitura Pública, Streaming, Download e Thumbnail
 - **Status:** pending

@@ -1,4 +1,16 @@
 services:
+  # One-shot: installs dependencies into the shared node-modules volume on a
+  # fresh checkout (the volume starts empty), so nestjs-api and video-worker
+  # never race on it. No-op once node_modules is populated.
+  node-deps:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    command: ["sh", "-c", "[ -x node_modules/.bin/nest ] || npm ci --no-audit --no-fund"]
+    volumes:
+      - .:/home/node/app
+      - node-modules:/home/node/app/node_modules
+
   nestjs-api:
     build:
       context: .
@@ -11,6 +23,8 @@ services:
       # the host bind mount is extremely slow on Docker Desktop (Windows/macOS).
       - node-modules:/home/node/app/node_modules
     depends_on:
+      node-deps:
+        condition: service_completed_successfully
       db:
         condition: service_healthy
       mailpit:
@@ -33,6 +47,8 @@ services:
       - .:/home/node/app
       - node-modules:/home/node/app/node_modules
     depends_on:
+      node-deps:
+        condition: service_completed_successfully
       db:
         condition: service_healthy
       minio:
@@ -53,7 +69,9 @@ services:
   db:
     image: postgres:17
     ports:
-      - "5432:5432"
+      # Host port overridable at run time (e.g. DB_PUBLISHED_PORT=15432) when
+      # 5432 is taken on the host; containers always use db:5432.
+      - "${DB_PUBLISHED_PORT:-5432}:5432"
     environment:
       - POSTGRES_USER=streamtube
       - POSTGRES_PASSWORD=streamtube

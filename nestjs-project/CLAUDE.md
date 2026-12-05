@@ -24,10 +24,17 @@ Only start the NestJS dev server (`npm run start:dev`) when the user **explicitl
 This project runs inside Docker. Always use the container for development:
 
 ```bash
-# Start containers
+# First time: create the env file (compose services and the app read it)
+cp .env.example .env
+
+# Start containers (the one-shot `node-deps` service runs `npm ci` when the
+# node-modules volume is empty, before nestjs-api and video-worker start)
 docker compose up -d
 
-# Install dependencies (first time, and after the node-modules volume is recreated)
+# If host port 5432 is already taken, publish Postgres elsewhere (containers still use db:5432)
+DB_PUBLISHED_PORT=15432 docker compose up -d
+
+# Reinstall after changing dependencies
 docker compose exec nestjs-api npm install
 
 # Run the dev server (watch mode)
@@ -39,7 +46,8 @@ docker compose exec nestjs-api npm run start:dev
 Services:
 - `nestjs-api` — NestJS API, port `3000`
 - `video-worker` — video processing worker (same image and code, `npm run start:worker:dev`, no HTTP port)
-- `db` — PostgreSQL 17, port `5432`, database `streamtube`, user/password `streamtube`
+- `db` — PostgreSQL 17, port `5432` (host port overridable with `DB_PUBLISHED_PORT`), database `streamtube`, user/password `streamtube`
+- `node-deps` — one-shot `npm ci` into the `node-modules` volume on a fresh checkout (exits `0`)
 - `mailpit` — SMTP capture, SMTP `1025`, UI/API `8025`
 - `minio` — S3-compatible object storage, API `9000`, console `9001`, user `streamtube` / `streamtube-secret`; `minio-init` creates the private bucket `streamtube`
 - `rabbitmq` — RabbitMQ 4.1 with management, AMQP `5672`, UI/API `15672`, user/password `streamtube`

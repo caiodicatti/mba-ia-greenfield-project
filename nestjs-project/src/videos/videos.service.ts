@@ -232,9 +232,19 @@ export class VideosService {
     return video;
   }
 
-  /** Worker: the video referenced by a `video.uploaded` message, if any. */
+  /**
+   * Worker: the video referenced by a `video.uploaded` message, if any.
+   * `completeUpload` publishes inside its transaction (TD-10), so the message
+   * can arrive before the commit; the locking read (FOR SHARE) waits for the
+   * API's row lock and then returns the committed status.
+   */
   async findForProcessing(videoId: string): Promise<Video | null> {
-    return this.videoRepository.findOneBy({ id: videoId });
+    return this.dataSource.transaction((manager) =>
+      manager.findOne(Video, {
+        where: { id: videoId },
+        lock: { mode: 'pessimistic_read' },
+      }),
+    );
   }
 
   /**

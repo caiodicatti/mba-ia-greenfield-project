@@ -360,6 +360,7 @@ _Inputs considered:_ `docs/project-plan.md` (Fase 03 bullets and "Pontos de Aten
 
 **Revisions:**
 - 2026-12-04 — Completion ordering (`POST /videos/{id}/upload/complete`): (1) list uploaded parts and validate them against the declared size; (2) `CompleteMultipartUpload` in storage; (3) inside one DB transaction, set `status = processing`, clear `upload_id`, and publish `video.uploaded` awaiting the publisher confirm — a publish failure throws, the transaction rolls back and the video stays `draft` (API answers `503 QUEUE_UNAVAILABLE`); (4) a retried completion whose storage upload is already completed (`NoSuchUpload`) proceeds when `HeadObject` finds the object, so retries are idempotent. A transactional outbox was rejected as disproportionate for a single event type. Rationale: resolves validation AMB-3.
+- 2026-12-05 — Consumer read of the video row (`VideosService.findForProcessing`): because the publish happens before the completion transaction commits, the worker can receive the message while the row is still `draft` and would discard it as a duplicate. The worker therefore reads the row with a locking read (`SELECT … FOR SHARE`, TypeORM `pessimistic_read`): it waits for the API's uncommitted row lock and then sees the committed status (`processing`, or `draft` after a rollback). Rationale: found by the SI-03.13 e2e (the full flow intermittently stayed in `processing`); keeps the transactional publish and the "process only `processing` rows" rule unchanged.
 
 ---
 

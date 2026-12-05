@@ -21,7 +21,7 @@ import {
 } from '../test/create-test-data-source';
 import { purgeQueues, waitForMessage } from '../test/rabbitmq-test.helpers';
 import { deleteObjectsWithPrefix } from '../test/storage-test.helpers';
-import { createChannelOwner } from '../test/video-test.factory';
+import { buildVideo, createChannelOwner } from '../test/video-test.factory';
 import { User } from '../users/entities/user.entity';
 import { Video, VideoStatus } from './entities/video.entity';
 import { VideoEventsPublisher } from './video-events.publisher';
@@ -167,5 +167,78 @@ describe('VideosService (integration — Postgres, MinIO, RabbitMQ)', () => {
 
     expect(afterFailure.status).toBe(VideoStatus.DRAFT);
     expect(retried.status).toBe(VideoStatus.PROCESSING);
+  });
+
+  describe('worker transitions', () => {
+    async function seed(status: VideoStatus): Promise<Video> {
+      const { channel } = await createChannelOwner(dataSource);
+      return dataSource
+        .getRepository(Video)
+        .save(buildVideo(channel.id, { status, upload_id: null }));
+    }
+
+    it('should wait for an uncommitted completion and return the committed status', async () => {
+      const video = await seed(VideoStatus.DRAFT);
+      const completion = dataSource.createQueryRunner();
+      await completion.connect();
+      await completion.startTransaction();
+      await completion.manager.update(
+        Video,
+        { id: video.id },
+        { status: VideoStatus.PROCESSING },
+      );
+
+      const read = service.findForProcessing(video.id);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await completion.commitTransaction();
+      await completion.release();
+
+      expect((await read)?.status).toBe(VideoStatus.PROCESSING);
+    });
+
+    it('should mark a processing video ready and ignore it afterwards', async () => {
+      const video = await seed(VideoStatus.PROCESSING);
+      const result = {
+        durationSeconds: 3.5,
+        metadata: {
+          format_name: 'mp4',
+          bit_rate: 1000,
+          width: 320,
+          height: 240,
+          video_codec: 'h264',
+          audio_codec: null,
+          frame_rate: 25,
+        },
+        thumbnailKey: `thumbnails/${video.id}.jpg`,
+      };
+
+      const first = await service.markReady(video.id, result);
+      const second = await service.markFailed(video.id, 'late failure');
+      const stored = await dataSource
+        .getRepository(Video)
+        .findOneByOrFail({ id: video.id });
+
+      expect([first, second]).toEqual([true, false]);
+      expect(stored).toMatchObject({
+        status: VideoStatus.READY,
+        duration_seconds: 3.5,
+        thumbnail_key: result.thumbnailKey,
+        failure_reason: null,
+      });
+      expect(stored.processed_at).toBeInstanceOf(Date);
+    });
+
+    it('should mark a processing video failed with a capped reason', async () => {
+      const video = await seed(VideoStatus.PROCESSING);
+
+      const updated = await service.markFailed(video.id, 'x'.repeat(5000));
+      const stored = await dataSource
+        .getRepository(Video)
+        .findOneByOrFail({ id: video.id });
+
+      expect(updated).toBe(true);
+      expect(stored.status).toBe(VideoStatus.FAILED);
+      expect(stored.failure_reason).toHaveLength(1000);
+    });
   });
 });

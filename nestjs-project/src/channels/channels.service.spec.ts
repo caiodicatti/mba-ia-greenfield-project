@@ -1,4 +1,5 @@
 import { QueryFailedError } from 'typeorm';
+import { ChannelNotFoundException } from '../common/exceptions/domain.exception';
 import { ChannelsService } from './channels.service';
 import { Channel } from './entities/channel.entity';
 
@@ -37,6 +38,37 @@ function makeDataSource(manager: any): any {
 }
 
 describe('ChannelsService', () => {
+  describe('findByUserId', () => {
+    it('returns the channel owned by the user', async () => {
+      const channel = makeChannel('owner');
+      const repository = { findOne: jest.fn().mockResolvedValue(channel) };
+      const dataSource = {
+        getRepository: jest.fn().mockReturnValue(repository),
+      };
+      const service = new ChannelsService(dataSource as any);
+
+      const result = await service.findByUserId('user-id');
+
+      expect(dataSource.getRepository).toHaveBeenCalledWith(Channel);
+      expect(repository.findOne).toHaveBeenCalledWith({
+        where: { user_id: 'user-id' },
+      });
+      expect(result).toBe(channel);
+    });
+
+    it('throws ChannelNotFoundException when the user has no channel', async () => {
+      const repository = { findOne: jest.fn().mockResolvedValue(null) };
+      const dataSource = {
+        getRepository: jest.fn().mockReturnValue(repository),
+      };
+      const service = new ChannelsService(dataSource as any);
+
+      await expect(service.findByUserId('user-id')).rejects.toBeInstanceOf(
+        ChannelNotFoundException,
+      );
+    });
+  });
+
   describe('createChannel', () => {
     it('derives nickname from email prefix and saves when no collision', async () => {
       const channel = makeChannel('test');

@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 5/14 completed
+**SIs:** 6/14 completed
 
 _Execution mode: continuous (user requested no per-SI pauses). Tests run directly in the `nestjs-api` container (`--runInBand`)._
 
@@ -45,8 +45,8 @@ _Execution mode: continuous (user requested no per-SI pauses). Tests run directl
   - `migrations.integration-spec.ts` now drops the managed enum types (root cause of the pre-existing "type ... already exists" failure and of the Jest hang, since the failing `beforeAll` left the DataSource open).
 
 ### SI-03.6 — Consulta do Canal do Usuário em ChannelsService
-- **Status:** pending
-- **Tests:** —
+- **Status:** completed
+- **Tests:** 12 passing (channels.service unit + integration; 4 new)
 - **Observations:** none
 
 ### SI-03.7 — Autenticação Opcional em Rotas Públicas

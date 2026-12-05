@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 6/14 completed
+**SIs:** 7/14 completed
 
 _Execution mode: continuous (user requested no per-SI pauses). Tests run directly in the `nestjs-api` container (`--runInBand`)._
 
@@ -50,9 +50,11 @@ _Execution mode: continuous (user requested no per-SI pauses). Tests run directl
 - **Observations:** none
 
 ### SI-03.7 — Autenticação Opcional em Rotas Públicas
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 8 passing (jwt-auth.guard unit, 4 new); auth/swagger/app e2e 52 passing (public /auth routes and protected-route 401s unchanged)
+- **Observations:** 
+  - `CurrentUser` was left unchanged: handlers on public routes type the parameter as `JwtPayload | undefined` (plan action 2).
+  - Regression found here and fixed in its own commit: since SI-03.5 `Channel#videos` references `Video`, so `AppModule` (`autoLoadEntities`) must load `Video`; `VideosModule` (entity only) was registered in `AppModule` now instead of in SI-03.9 — without it TypeORM retried the connection and every e2e `beforeAll` timed out.
 
 ### SI-03.8 — VideosService: Pré-cadastro, URLs de Parte e Conclusão do Upload
 - **Status:** pending

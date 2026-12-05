@@ -48,8 +48,46 @@ describe('JwtAuthGuard', () => {
 
   it('bypasses guard on @Public() routes', async () => {
     mockReflector.getAllAndOverride.mockReturnValue(true);
-    const ctx = makeContext({ headers: {} });
+    const request: Record<string, unknown> = { headers: {} };
+    const ctx = makeContext(request);
     await expect(guard.canActivate(ctx)).resolves.toBe(true);
+    expect(request.user).toBeUndefined();
+  });
+
+  it('attaches the payload on @Public() routes when a valid JWT is sent (optional auth)', async () => {
+    mockReflector.getAllAndOverride.mockReturnValue(true);
+    const token = jwtService.sign({ sub: 'owner-1', email: 'o@example.com' });
+    const request: Record<string, unknown> = {
+      headers: { authorization: `Bearer ${token}` },
+    };
+
+    await expect(guard.canActivate(makeContext(request))).resolves.toBe(true);
+    expect((request.user as Record<string, unknown>)?.sub).toBe('owner-1');
+  });
+
+  it('keeps @Public() routes anonymous when the JWT is invalid or expired', async () => {
+    mockReflector.getAllAndOverride.mockReturnValue(true);
+    const expiredToken = jwtService.sign(
+      { sub: 'user-1', email: 'a@example.com' },
+      { expiresIn: -60 },
+    );
+    const invalid: Record<string, unknown> = {
+      headers: { authorization: 'Bearer not-a-valid-jwt' },
+    };
+    const expired: Record<string, unknown> = {
+      headers: { authorization: `Bearer ${expiredToken}` },
+    };
+
+    await expect(guard.canActivate(makeContext(invalid))).resolves.toBe(true);
+    await expect(guard.canActivate(makeContext(expired))).resolves.toBe(true);
+    expect(invalid.user).toBeUndefined();
+    expect(expired.user).toBeUndefined();
+  });
+
+  it('throws UnauthorizedException when the scheme is not Bearer', async () => {
+    const token = jwtService.sign({ sub: 'user-1', email: 'a@example.com' });
+    const ctx = makeContext({ headers: { authorization: `Basic ${token}` } });
+    await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException);
   });
 
   it('passes with a valid JWT and attaches payload to request.user', async () => {

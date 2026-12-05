@@ -37,89 +37,53 @@ How each external system is handled in tests. These strategies were confirmed wi
 
 ---
 
-## Object Storage — Local Filesystem
+## Object Storage — MinIO (Real, Docker)
 
-**Strategy:** Local filesystem storage in development and tests. S3 in production.
+**Strategy:** Real S3-compatible storage via the Compose `minio` service (bucket created by `minio-init`). Tests talk to it through the real `StorageService` / AWS SDK v3 — no fake adapter, no mocking.
 
-**Approach:**
-- The storage layer should use an abstraction (e.g., `StorageService` interface) that allows switching between local filesystem and S3
-- In tests, use the local filesystem adapter — no mocking needed
-- Use a temporary directory for test uploads: `os.tmpdir()` or a dedicated `test-uploads/` directory
-- Clean up test files in `afterAll`
+**Configuration:**
+- `S3_ENDPOINT=http://minio:9000` (service name, never `localhost`).
+- Presigned URLs are signed against `S3_PUBLIC_ENDPOINT`. In tests, `src/test/test-env.ts` (Jest `setupFiles`, both configs) sets `S3_PUBLIC_ENDPOINT = S3_ENDPOINT`, because the "external client" (`fetch` in the test) runs inside the Docker network.
+- `UPLOAD_PART_SIZE_BYTES` may be lowered to `5242880` (the S3 minimum, `S3_LIMITS.MIN_PART_SIZE_BYTES`) **before** compiling the module, to exercise multipart uploads with small files.
 
-**Setup pattern:**
+**Test isolation:**
+- Write under unique prefixes (`test/<feature>-<uuid>/`, or `videos/<id>/` and `thumbnails/<id>.jpg` for real video rows) and remove them in `afterAll` with `deleteObjectsWithPrefix(client, bucket, prefix)` from `src/test/storage-test.helpers.ts`. The raw client is `module.get(STORAGE_CLIENTS.INTERNAL)`.
+
+**Media fixtures (FFmpeg):** never commit binaries. `src/test/video-fixtures.ts` generates them at runtime in a temp dir:
 ```typescript
-// In test module setup
-{
-  provide: 'STORAGE_CONFIG',
-  useValue: {
-    driver: 'local',
-    basePath: path.join(os.tmpdir(), 'streamtube-test-uploads'),
-  },
-}
+const fixtures = await VideoFixtures.create();          // beforeAll
+const small = await fixtures.validVideo();               // 3 s 320x240 H.264/AAC (~100 KB)
+const big = await fixtures.validVideo({ width: 640, height: 480, noise: true }); // ~17 MB → several 5 MiB parts
+const broken = await fixtures.invalidVideo();            // random bytes
+await fixtures.cleanup();                                // afterAll
 ```
+Compare multi-MB buffers with `a.equals(b)`, not `toEqual` (Jest's deep equality hangs on large buffers).
 
-**Integration test:**
+**Example (integration):**
 ```typescript
-import * as fs from 'fs';
-import * as path from 'path';
-import * as os from 'os';
-
-describe('StorageService (integration)', () => {
-  const testDir = path.join(os.tmpdir(), 'streamtube-test-uploads');
-
-  afterAll(() => {
-    fs.rmSync(testDir, { recursive: true, force: true });
-  });
-
-  it('should upload and retrieve a file', async () => {
-    const buffer = Buffer.from('test content');
-    const key = await storageService.upload(buffer, 'test.txt');
-
-    const retrieved = await storageService.get(key);
-    expect(retrieved.toString()).toBe('test content');
-  });
-});
+await storage.putObject(`${prefix}clip.mp4`, await fixtures.validVideo(), 'video/mp4');
+const url = await storage.presignInternalGetObject(`${prefix}clip.mp4`);
+const { durationSeconds } = await mediaProbe.probe(url);   // real ffprobe over HTTP
 ```
 
 ---
 
-## Message Queue — Real (Docker)
+## Message Queue — RabbitMQ (Real, Docker)
 
-**Strategy:** Real message broker in Docker. The specific technology is TBD per the architecture diagram (likely BullMQ with Redis or RabbitMQ).
+**Strategy:** Real RabbitMQ via the Compose `rabbitmq` service, through `@golevelup/nestjs-rabbitmq` (`MessagingModule` declares the topology: `streamtube.videos` / `streamtube.videos.dlx` exchanges, `videos.processing`, `videos.processing.retry`, `videos.processing.dlq` queues).
 
-**When the queue technology is chosen, configure:**
-- A queue broker service in `compose.yaml` (e.g., Redis for BullMQ, RabbitMQ for AMQP)
-- Test isolation: use dedicated test queues or clean queues between tests
-- For publisher tests: assert the job is enqueued with correct data
-- For consumer tests: submit a job and assert the processing outcome
+**Test isolation:**
+- Tests use the dedicated vhost `streamtube_test`: Jest `globalSetup` (`src/test/global-setup.ts`) creates it through the management API and `src/test/test-env.ts` points `RABBITMQ_URL` at it. The dev `video-worker` container consumes the default vhost, so it never steals test messages.
+- Purge the queues in `beforeEach`: `purgeQueues(amqp.channel, Object.values(VIDEO_QUEUES))` (`src/test/rabbitmq-test.helpers.ts`).
 
-**Setup pattern (BullMQ example):**
-```typescript
-// In test module
-BullModule.forRoot({
-  connection: {
-    host: process.env.REDIS_HOST ?? 'localhost',
-    port: Number(process.env.REDIS_PORT ?? 6379),
-  },
-}),
-BullModule.registerQueue({ name: 'video-processing' }),
-```
+**Publisher tests:** read what was published with `waitForMessage(amqp.channel, VIDEO_QUEUES.PROCESSING)` (basic.get polling) and `ack` it.
 
-```typescript
-describe('VideoService (integration - queue)', () => {
-  it('should enqueue a processing job on upload', async () => {
-    await videoService.upload(videoData);
+**Consumer tests:** boot `WorkerModule` (or `VideoProcessingModule` with config + TypeORM), publish a `video.uploaded` message, then poll the DB for the final status and the DLQ with `waitForMessage`. Use small `WORKER_RETRY_DELAY_MS` (set in `process.env` before compiling) to exercise retries quickly.
 
-    const queue = module.get<Queue>(getQueueToken('video-processing'));
-    const jobs = await queue.getJobs(['waiting']);
-    expect(jobs).toHaveLength(1);
-    expect(jobs[0].data).toEqual(
-      expect.objectContaining({ videoId: expect.any(String) }),
-    );
-  });
-});
-```
+**golevelup caveats (v7, static state):**
+- The connection manager and the "handlers bootstrapped" flag are static. When the worker and the API run in the same Jest process (`test/videos-flow.e2e-spec.ts`), initialise the **worker context first**, then the API app.
+- Connections are keyed by name, so the API app's `default` connection replaces the worker's in the manager: in `afterAll`, close the app, then `worker.get(AmqpConnection).close()`, then `worker.close()` — otherwise Jest does not exit.
+- `amqp-connection-manager` depends on the ESM-only `promise-breaker`; both Jest configs transpile it (`transform` + `transformIgnorePatterns`). Keep that when touching the Jest config.
 
 ---
 

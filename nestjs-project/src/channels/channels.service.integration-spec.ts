@@ -6,10 +6,12 @@ import {
   createTestDataSource,
 } from '../test/create-test-data-source';
 import { User } from '../users/entities/user.entity';
+import { ChannelNotFoundException } from '../common/exceptions/domain.exception';
 import { ChannelsService } from './channels.service';
 import { Channel } from './entities/channel.entity';
+import { Video } from '../videos/entities/video.entity';
 
-const ALL_ENTITIES = [User, Channel, RefreshToken, VerificationToken];
+const ALL_ENTITIES = [User, Channel, RefreshToken, VerificationToken, Video];
 
 describe('ChannelsService (integration)', () => {
   let dataSource: DataSource;
@@ -42,6 +44,26 @@ describe('ChannelsService (integration)', () => {
       }),
     );
   }
+
+  describe('findByUserId', () => {
+    it('returns the channel created for the user', async () => {
+      const user = await createUser();
+      const created = await channelsService.createChannel(user.id, user.email);
+
+      const found = await channelsService.findByUserId(user.id);
+
+      expect(found.id).toBe(created.id);
+      expect(found.user_id).toBe(user.id);
+    });
+
+    it('throws ChannelNotFoundException for a user without a channel', async () => {
+      const user = await createUser();
+
+      await expect(
+        channelsService.findByUserId(user.id),
+      ).rejects.toBeInstanceOf(ChannelNotFoundException);
+    });
+  });
 
   describe('createChannel', () => {
     it('persists a channel derived from email', async () => {

@@ -7,7 +7,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { BEARER_PREFIX } from '../auth.constants';
-import { JwtPayload } from '../auth.types';
+import type { JwtPayload } from '../auth.types';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 
 @Injectable()
@@ -22,25 +22,43 @@ export class JwtAuthGuard implements CanActivate {
       context.getHandler(),
       context.getClass(),
     ]);
-    if (isPublic) return true;
-
     const request = context
       .switchToHttp()
-      .getRequest<{ headers: Record<string, string>; user: unknown }>();
-    const authHeader = request.headers?.authorization;
+      .getRequest<{ headers: Record<string, string>; user?: JwtPayload }>();
+    const token = this.extractBearerToken(request.headers?.authorization);
 
-    if (!authHeader || !authHeader.startsWith(BEARER_PREFIX)) {
-      throw new UnauthorizedException();
+    if (isPublic) {
+      // Optional authentication: a valid token identifies the caller (e.g. the
+      // owner of a non-ready video); a missing or invalid one keeps the request
+      // anonymous instead of rejecting a public route.
+      if (token) {
+        request.user = await this.verify(token);
+      }
+      return true;
     }
 
-    const token = authHeader.slice(BEARER_PREFIX.length);
-
-    try {
-      const payload = await this.jwtService.verifyAsync<JwtPayload>(token);
-      request.user = payload;
-      return true;
-    } catch {
+    if (!token) {
       throw new UnauthorizedException();
+    }
+    const payload = await this.verify(token);
+    if (!payload) {
+      throw new UnauthorizedException();
+    }
+    request.user = payload;
+    return true;
+  }
+
+  private extractBearerToken(header: string | undefined): string | undefined {
+    if (!header || !header.startsWith(BEARER_PREFIX)) return undefined;
+    return header.slice(BEARER_PREFIX.length);
+  }
+
+  /** Returns the payload of a valid token, `undefined` for an invalid one. */
+  private async verify(token: string): Promise<JwtPayload | undefined> {
+    try {
+      return await this.jwtService.verifyAsync<JwtPayload>(token);
+    } catch {
+      return undefined;
     }
   }
 }

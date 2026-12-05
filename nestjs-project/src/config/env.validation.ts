@@ -21,4 +21,20 @@ export const envValidationSchema = Joi.object({
   MAIL_PORT: Joi.number().default(1025),
   MAIL_FROM: Joi.string().default('"StreamTube" <noreply@streamtube.com>'),
   SWAGGER_ENABLED: Joi.string().valid('true', 'false').default('false'),
+  S3_ENDPOINT: Joi.string().uri().default('http://minio:9000'),
+  S3_PUBLIC_ENDPOINT: Joi.string().uri().default('http://localhost:9000'),
+  S3_REGION: Joi.string().default('us-east-1'),
+  S3_ACCESS_KEY: Joi.string().default('streamtube'),
+  S3_SECRET_KEY: Joi.string().default('streamtube-secret'),
+  S3_BUCKET: Joi.string().default('streamtube'),
+  S3_PRESIGN_EXPIRES_SECONDS: Joi.number().integer().min(60).default(3600),
+  RABBITMQ_URL: Joi.string()
+    .uri({ scheme: ['amqp', 'amqps'] })
+    .default('amqp://streamtube:streamtube@rabbitmq:5672'),
+  VIDEO_MAX_SIZE_BYTES: Joi.number().integer().min(1).default(10737418240),
+  // S3 rejects multipart parts smaller than 5 MiB (except the last one)
+  UPLOAD_PART_SIZE_BYTES: Joi.number().integer().min(5242880).default(67108864),
+  WORKER_MAX_ATTEMPTS: Joi.number().integer().min(1).default(3),
+  WORKER_RETRY_DELAY_MS: Joi.number().integer().min(0).default(5000),
+  WORKER_FFMPEG_TIMEOUT_MS: Joi.number().integer().min(1000).default(120000),
 });

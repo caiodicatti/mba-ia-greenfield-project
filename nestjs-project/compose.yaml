@@ -1,17 +1,54 @@
 services:
   nestjs-api:
-    build: 
+    build:
       context: .
       dockerfile: Dockerfile.dev
     ports:
       - 3000:3000
     volumes:
       - .:/home/node/app
+      # node_modules lives in a Docker volume: reading thousands of files through
+      # the host bind mount is extremely slow on Docker Desktop (Windows/macOS).
+      - node-modules:/home/node/app/node_modules
     depends_on:
       db:
         condition: service_healthy
       mailpit:
         condition: service_started
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+
+  # Video processing worker: same image/codebase as the API, separate process
+  # (src/worker.ts) consuming the RabbitMQ queue and running FFmpeg.
+  video-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    command: ["npm", "run", "start:worker:dev"]
+    volumes:
+      - .:/home/node/app
+      - node-modules:/home/node/app/node_modules
+    depends_on:
+      db:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      # Written by src/worker.ts once the RabbitMQ consumer is registered.
+      test: ["CMD", "test", "-f", "/tmp/video-worker.ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    restart: unless-stopped
 
   db:
     image: postgres:17
@@ -33,4 +70,62 @@ services:
       - "1025:1025"
       - "8025:8025"
 
+  # Object storage (S3-compatible). The official minio/minio images are no longer
+  # publicly pullable; Chainguard's build (bundles `mc`) is pinned by digest.
+  minio:
+    image: cgr.dev/chainguard/minio@sha256:33c0bd052ced5ed23feb802e08c43dc241129ceeccec4182be87fdfb7cccfcf7
+    command: ["server", "/data", "--console-address", ":9001"]
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      - MINIO_ROOT_USER=${S3_ACCESS_KEY:-streamtube}
+      - MINIO_ROOT_PASSWORD=${S3_SECRET_KEY:-streamtube-secret}
+      # Incomplete multipart uploads are reclaimed by MinIO after 24h
+      - MINIO_API_STALE_UPLOADS_EXPIRY=24h
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
+  # One-shot: creates the private bucket used for videos and thumbnails.
+  minio-init:
+    image: cgr.dev/chainguard/minio@sha256:33c0bd052ced5ed23feb802e08c43dc241129ceeccec4182be87fdfb7cccfcf7
+    entrypoint: ["sh", "-c"]
+    command:
+      - >
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" &&
+        mc mb --ignore-existing "local/$$S3_BUCKET" &&
+        mc anonymous set none "local/$$S3_BUCKET"
+    environment:
+      - MINIO_ROOT_USER=${S3_ACCESS_KEY:-streamtube}
+      - MINIO_ROOT_PASSWORD=${S3_SECRET_KEY:-streamtube-secret}
+      - S3_BUCKET=${S3_BUCKET:-streamtube}
+    depends_on:
+      minio:
+        condition: service_healthy
+    restart: "no"
+
+  rabbitmq:
+    image: rabbitmq:4.1-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      - RABBITMQ_DEFAULT_USER=${RABBITMQ_USER:-streamtube}
+      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_PASSWORD:-streamtube}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+volumes:
+  minio-data:
+  rabbitmq-data:
+  node-modules:

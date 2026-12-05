@@ -11,6 +11,8 @@ export interface FixtureOptions {
   seconds?: number;
   width?: number;
   height?: number;
+  /** Adds temporal noise so the file is large (~5.5 MB/s at 640x480): multipart-sized. */
+  noise?: boolean;
 }
 
 /**
@@ -26,7 +28,7 @@ export class VideoFixtures {
 
   /** H.264/AAC MP4 with a test pattern and a sine tone. */
   async validVideo(options: FixtureOptions = {}): Promise<Buffer> {
-    const { seconds = 3, width = 320, height = 240 } = options;
+    const { seconds = 3, width = 320, height = 240, noise = false } = options;
     const file = join(this.dir, `valid-${randomBytes(4).toString('hex')}.mp4`);
     await run('ffmpeg', [
       '-v',
@@ -39,6 +41,7 @@ export class VideoFixtures {
       'lavfi',
       '-i',
       `sine=frequency=440:duration=${seconds}`,
+      ...(noise ? ['-vf', 'noise=alls=60:allf=t', '-crf', '18'] : []),
       '-c:v',
       'libx264',
       '-pix_fmt',

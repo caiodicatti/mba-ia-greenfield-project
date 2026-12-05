@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 12/14 completed
+**SIs:** 13/14 completed
 
 _Execution mode: continuous (user requested no per-SI pauses). Tests run directly in the `nestjs-api` container (`--runInBand`)._
 
@@ -103,9 +103,13 @@ _Execution mode: continuous (user requested no per-SI pauses). Tests run directl
   - `dist-worker` excluded from `tsconfig.json` (the dev watcher otherwise reads its own .d.ts output: TS5055).
 
 ### SI-03.13 — Fluxo Completo Upload → Processamento → Streaming
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 2 e2e passing (`test/videos-flow.e2e-spec.ts`: 17 MB runtime fixture uploaded in 4 parts straight to MinIO → complete → in-process worker → ready with duration/metadata/thumbnail → stream 302 + 206 Range → download attachment byte-identical → thumbnail JPEG; random bytes → failed + message in `videos.processing.dlq`). Full unit+integration 248, e2e 68, tsc OK, lint 0 errors
+- **Observations:**
+  - Found and fixed a real race: `completeUpload` publishes inside its transaction (TD-10), so the worker could read the row as `draft` and drop the message as a duplicate. `findForProcessing` now uses a locking read (FOR SHARE); recorded as a TD-10 revision, separate fix commit with an integration test that holds an uncommitted transition.
+  - Plan action 1 (`test/e2e-env.ts`) is covered by the shared `src/test/test-env.ts` setup file (public S3 endpoint = internal, test vhost), registered in both Jest configs since SI-03.4; the 5 MiB part size is set per suite, as in the upload e2e.
+  - In-process caveat: golevelup's static connection manager keys connections by name, so the API app's connection replaces the worker's; the test closes the worker's `AmqpConnection` by hand (production runs one context per process).
+  - Multi-part fixture: `VideoFixtures.validVideo({ noise: true })` adds temporal noise so 3 s at 640x480 is ~17 MB; large buffers compared with `Buffer.equals` (Jest deep equality on 17 MB hangs).
 
 ### SI-03.14 — Contrato OpenAPI e Documentação de IA
 - **Status:** pending

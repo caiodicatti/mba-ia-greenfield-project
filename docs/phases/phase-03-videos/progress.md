@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 10/14 completed
+**SIs:** 11/14 completed
 
 _Execution mode: continuous (user requested no per-SI pauses). Tests run directly in the `nestjs-api` container (`--runInBand`)._
 
@@ -85,9 +85,12 @@ _Execution mode: continuous (user requested no per-SI pauses). Tests run directl
   - Corrected the SI-03.8 entry: `videos.service.spec.ts` had 20 tests (not 23) at that point.
 
 ### SI-03.11 — MediaProbeService: ffprobe e Thumbnail com Timeout
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 19 passing — media-probe unit 13 (parsing, offset, failure classification, runner args), integration 6 (real FFmpeg + MinIO through internal presigned URLs: duration/metadata of a generated 3 s 320x240 H.264/AAC fixture, JPEG thumbnail, random bytes → InvalidMediaError; ProcessRunner success/timeout SIGKILL/exit code)
+- **Observations:**
+  - `execFile` lives in an injectable `ProcessRunner` (no shell; SIGKILL on `WORKER_FFMPEG_TIMEOUT_MS`) so `MediaProbeService` stays unit-testable.
+  - Failure classification per TD-07 revision: timeout → `MediaProcessingTimeoutError` (transient); FFmpeg HTTP/TCP stderr (connection refused, 5xx, DNS…) → `MediaSourceUnavailableError` (transient, added to cover the "network errors are retryable" part of the TD); any other non-zero exit → `InvalidMediaError` (permanent); spawn failures (binary missing) are propagated as-is.
+  - Fixtures: `src/test/video-fixtures.ts` generates media at runtime with `ffmpeg -f lavfi` in a temp dir (nothing binary committed).
 
 ### SI-03.12 — Worker de Vídeo: Consumer, Retry/DLQ e Container
 - **Status:** pending

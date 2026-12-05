@@ -13,6 +13,9 @@ docker compose ps   # all services must show status "running"
 Then verify each infrastructure service is actually ready to accept connections — not just running:
 
 - **PostgreSQL:** `docker compose exec db pg_isready -U streamtube` — expect `accepting connections`
+- **MinIO:** `docker compose ps minio` shows `healthy` (`mc ready local`); `minio-init` exited `0` (bucket created)
+- **RabbitMQ:** `docker compose exec rabbitmq rabbitmq-diagnostics -q check_port_connectivity` — exits `0`
+- **Video worker:** `docker compose ps video-worker` shows `healthy` (readiness file written once the consumer is registered)
 
 Only start the NestJS dev server (`npm run start:dev`) when the user **explicitly** asks to run the application — never as part of "start the environment".
 
@@ -35,7 +38,11 @@ docker compose exec nestjs-api npm run start:dev
 
 Services:
 - `nestjs-api` — NestJS API, port `3000`
+- `video-worker` — video processing worker (same image and code, `npm run start:worker:dev`, no HTTP port)
 - `db` — PostgreSQL 17, port `5432`, database `streamtube`, user/password `streamtube`
+- `mailpit` — SMTP capture, SMTP `1025`, UI/API `8025`
+- `minio` — S3-compatible object storage, API `9000`, console `9001`, user `streamtube` / `streamtube-secret`; `minio-init` creates the private bucket `streamtube`
+- `rabbitmq` — RabbitMQ 4.1 with management, AMQP `5672`, UI/API `15672`, user/password `streamtube`
 
 All verification and teardown commands run on the **host machine**:
 
@@ -64,6 +71,8 @@ docker compose down
 npm run start:dev                        # Dev server with hot-reload
 npm run build                            # Compile to dist/
 npm run start:prod                       # Run compiled build
+npm run start:worker                     # Run the compiled video worker (dist/worker.js)
+npm run start:worker:dev                 # Video worker in watch mode (what the video-worker service runs)
 
 npm test                                 # Unit tests
 npm run test:watch                       # Unit tests in watch mode
@@ -150,6 +159,50 @@ NestJS with standard module structure. Source lives in `src/`, compiled output i
 
 - Each domain feature gets its own module (e.g., `UsersModule`, `VideosModule`) registered in `AppModule`
 - Controllers handle HTTP routing; Services hold business logic; both are scoped to their module
+
+## Videos
+
+Phase 03 (`docs/phases/phase-03-videos/phase-03-videos.md`). Two processes share this codebase:
+
+- **API** (`src/main.ts` → `AppModule`) — `src/videos/` (`VideosModule`): `VideosController` (8 routes under `/videos`), `VideosService` (upload lifecycle, public reads, worker status transitions), `VideoEventsPublisher` (`video.uploaded`), entity `Video` (`src/videos/entities/video.entity.ts`, migration `src/database/migrations/1796430620523-CreateVideos.ts`).
+- **Worker** (`src/worker.ts` → `WorkerModule`, `NestFactory.createApplicationContext`) — `src/video-processing/` (`VideoProcessingModule`): `VideoProcessingConsumer` (`@RabbitSubscribe` on `videos.processing`), `VideoProcessingService` (probe → thumbnail → `ready`, retry/DLQ policy), `MediaProbeService` + `ProcessRunner` (`ffprobe`/`ffmpeg` via `execFile`, SIGKILL on timeout), `VideoRetryPublisher`.
+- **Shared infrastructure:** `src/storage/` (`StorageService`: multipart, presigned URLs, two S3 clients — internal `S3_ENDPOINT` and public `S3_PUBLIC_ENDPOINT` for signing), `src/messaging/` (`MessagingModule`: exchanges/queues in `messaging.topology.ts`, names in `messaging.constants.ts`), `src/config/config-module.options.ts` and `src/database/typeorm.options.ts` (used by both root modules).
+
+**Routes** (`/videos`):
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| POST | `/videos` | owner (JWT) | Create draft + multipart upload, returns part URLs (201) |
+| POST | `/videos/{id}/upload/part-urls` | owner | Re-sign part URLs (resume) |
+| GET | `/videos/{id}/upload/parts` | owner | Parts already uploaded (resume) |
+| POST | `/videos/{id}/upload/complete` | owner | Validate parts, complete, `processing`, publish job |
+| GET | `/videos/{slug}` | public | Video (non-ready → owner only, else 404) |
+| GET | `/videos/{slug}/stream` | public | 302 → presigned URL (Range/206 by MinIO) |
+| GET | `/videos/{slug}/download` | public | 302 → presigned URL with `attachment` |
+| GET | `/videos/{slug}/thumbnail` | public | 302 → presigned JPEG URL |
+
+Public routes use `@Public()` (an optional valid Bearer token identifies the owner) and `@SkipThrottle()`.
+
+**Queue topology:** exchange `streamtube.videos` → `videos.processing` (dead-letters to `streamtube.videos.dlx` → `videos.processing.dlq`); retries are republished to `videos.processing.retry` with a per-message `expiration` and `x-retry-count`, and dead-letter back to `videos.processing`. The worker acks done/duplicate/retried messages and `Nack(false)`s permanent failures.
+
+**Storage layout:** original `videos/{id}/original`, thumbnail `thumbnails/{id}.jpg` (`src/videos/videos.constants.ts`).
+
+**Environment variables** (validated in `src/config/env.validation.ts`, examples in `.env.example`):
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `S3_ENDPOINT` | `http://minio:9000` | Service-to-service S3 endpoint |
+| `S3_PUBLIC_ENDPOINT` | `http://localhost:9000` | Host used to sign presigned URLs (reachable by the browser) |
+| `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET` | `us-east-1`, `streamtube`, `streamtube-secret`, `streamtube` | S3 region, credentials and bucket |
+| `S3_PRESIGN_EXPIRES_SECONDS` | `3600` | Presigned URL lifetime (min 60) |
+| `RABBITMQ_URL` | `amqp://streamtube:streamtube@rabbitmq:5672` | Broker (`amqp`/`amqps` scheme) |
+| `VIDEO_MAX_SIZE_BYTES` | `10737418240` | Max upload size (10 GB) |
+| `UPLOAD_PART_SIZE_BYTES` | `67108864` | Multipart part size (min 5 MiB) |
+| `WORKER_MAX_ATTEMPTS` | `3` | Processing attempts before `failed` + DLQ |
+| `WORKER_RETRY_DELAY_MS` | `5000` | Delay between attempts (retry-queue TTL) |
+| `WORKER_FFMPEG_TIMEOUT_MS` | `120000` | Timeout per `ffprobe`/`ffmpeg` run |
+
+**Tests:** MinIO, RabbitMQ and FFmpeg are real (see `.claude/skills/testing-guide-nestjs-project/references/external-systems.md`). Jest `globalSetup` (`src/test/global-setup.ts`) creates the RabbitMQ vhost `streamtube_test`; `src/test/test-env.ts` points tests at it and signs URLs with the internal endpoint. Media fixtures are generated at runtime by `src/test/video-fixtures.ts` (nothing binary committed). The full flow, with the worker in process, is `test/videos-flow.e2e-spec.ts`.
 
 ## Code Conventions
 

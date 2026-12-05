@@ -67,6 +67,11 @@ _Subprojects in scope:_
 
 **Note:** Decision deliberately diverged from the Recommendation during implementation — custom guards were preferred over `@nestjs/passport` to keep the dependency surface smaller; social login is not on the near-term roadmap, so the plugin-architecture benefit did not justify the extra abstraction layer.
 
+**Libraries:** `@nestjs/jwt@^11.0.0`
+
+**Revisions:**
+- 2026-12-04 — `JwtAuthGuard` performs optional authentication on `@Public()` routes: when a valid `Bearer` access token is present it attaches `request.user`; an absent or invalid token on a public route is ignored and the request proceeds anonymously. Protected-route behavior is unchanged. Rationale: required by `phase-03-videos/TD-12` (owners see their non-ready videos on the public `GET /videos/{slug}` resource); resolves phase-03 validation ICC-3.
+
 ---
 
 ## TD-03: Refresh Token Strategy
